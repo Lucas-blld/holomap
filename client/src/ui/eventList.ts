@@ -1,5 +1,6 @@
 import type { NewsEvent } from "../../../shared/types";
 import { $, catLabel, clock, el, placeLabel, relative, sevColor } from "../format";
+import { countryName } from "./gpr";
 
 type Sort = "time" | "severity";
 const MAX_ROWS = 300; // au-delà, la liste devient illisible et lente : on invite à filtrer
@@ -13,10 +14,17 @@ export class EventList {
   private selectedId: string | null = null;
   onPick: (ev: NewsEvent) => void = () => {};
   onToggle: (open: boolean) => void = () => {};
+  /** Pays choisi dans la liste (code ISO à 2 lettres), ou null pour tous. */
+  onCountry: (code: string | null) => void = () => {};
+  private countrySel = $("list-country") as HTMLSelectElement;
+  private countryClear = $("list-country-clear") as HTMLButtonElement;
+  private countrySig = "";
 
   constructor() {
     this.btn.addEventListener("click", () => this.toggle());
     $("list-close").addEventListener("click", () => this.toggle(false));
+    this.countrySel.addEventListener("change", () => this.onCountry(this.countrySel.value || null));
+    this.countryClear.addEventListener("click", () => this.onCountry(null));
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>("[data-sort]")) {
       b.addEventListener("click", () => {
         this.sort = b.dataset.sort as Sort;
@@ -47,6 +55,35 @@ export class EventList {
     this.selectedId = selectedId;
     $("list-scope").textContent = scope;
     if (this.isOpen) this.render();
+  }
+
+  /**
+   * Menu des pays : ceux qui ont des événements avec les filtres actuels, du plus actif au moins actif.
+   * Le pays choisi reste dans le menu même sans événement.
+   */
+  setCountries(counts: Map<string, number>, selected: string | null): void {
+    const list = [...counts.entries()].sort((a, b) => b[1] - a[1] || countryName(a[0]).localeCompare(countryName(b[0]), "fr"));
+    if (selected && !counts.has(selected)) list.unshift([selected, 0]);
+    const total = [...counts.values()].reduce((s, n) => s + n, 0);
+    const sig = `${selected}|${list.map(([c, n]) => c + n).join(",")}`;
+    this.countryClear.hidden = !selected;
+    // Pas de reconstruction pendant que le menu est ouvert (il se refermerait sous le doigt).
+    if (sig === this.countrySig || document.activeElement === this.countrySel) return;
+    this.countrySig = sig;
+    const all = el("option", undefined, `Tous les pays (${total})`);
+    all.value = "";
+    const opts = list.map(([c, n]) => {
+      const o = el("option", undefined, `${countryName(c)} (${n})`);
+      o.value = c;
+      return o;
+    });
+    this.countrySel.replaceChildren(all, ...opts);
+    this.countrySel.value = selected ?? "";
+  }
+
+  /** Encadré sous le menu des pays (indice de risque du pays choisi). */
+  setCountryInfo(node: HTMLElement | null): void {
+    $("list-gpr").replaceChildren(...(node ? [node] : []));
   }
 
   private render(): void {

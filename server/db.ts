@@ -104,6 +104,11 @@ export function openDb(file: string): DB {
       events_updated INTEGER NOT NULL DEFAULT 0,
       errors_json TEXT NOT NULL DEFAULT '[]'
     );
+    CREATE TABLE IF NOT EXISTS kv (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
   return db;
 }
@@ -374,6 +379,18 @@ export class Repo {
       sources,
       features,
     };
+  }
+
+  // ---- valeurs diverses (indice GPR, en-têtes de cache…)
+  kvGet<T>(key: string): T | null {
+    const r = this.db.prepare("SELECT value FROM kv WHERE key = ?").get(key) as { value: string } | undefined;
+    return r ? (JSON.parse(r.value) as T) : null;
+  }
+
+  kvSet(key: string, value: unknown): void {
+    this.db
+      .prepare("INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+      .run(key, JSON.stringify(value), new Date().toISOString());
   }
 
   deleteDemo(): number {

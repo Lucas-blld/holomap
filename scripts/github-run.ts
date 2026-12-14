@@ -3,7 +3,7 @@
  * pour le site statique (GitHub Pages). Aucun serveur ne tourne en permanence.
  *
  *   npx tsx scripts/github-run.ts            collecte + export vers dist/data
- *   npx tsx scripts/github-run.ts --no-collect   export seul (test local)
+ *   npx tsx scripts/github-run.ts --no-collect   export seul (+ indice GPR), sans collecte d'actualité
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +11,8 @@ import { config } from "../server/config";
 import { Repo, openDb } from "../server/db";
 import { Collector } from "../server/collector";
 import { loadFocus } from "../server/focus";
+import { loadGpr, refreshGpr } from "../server/gpr";
+import { loadUcdp, refreshUcdp } from "../server/ucdp";
 import type { FocusRegion } from "../shared/types";
 
 const outDir = path.resolve(process.env.EXPORT_DIR ?? "dist/data");
@@ -38,6 +40,11 @@ if (collect) {
   }
 }
 
+// Indice de risque géopolitique : vérifié à chaque exécution, retéléchargé seulement s'il a changé.
+await refreshGpr(repo, log);
+// Violence armée réelle (UCDP) : une nouvelle version par mois, vérifiée au plus toutes les 12 h.
+await refreshUcdp(repo, log);
+
 // Export : 7 jours d'événements (ce que le client charge), alertes, état, région suivie.
 fs.mkdirSync(outDir, { recursive: true });
 const write = (name: string, data: unknown): void => {
@@ -50,6 +57,8 @@ write("events", events);
 write("alerts", repo.latestAlerts(50));
 write("health", repo.health(collector.sources.filter((s) => s.enabled()).map((s) => s.name), collector.features));
 const f = loadFocus(config.configDir);
+write("gpr", loadGpr(repo));
+write("ucdp", loadUcdp(repo));
 write("focus", f ? ({ name: f.name, bbox: f.bbox, view: f.view } satisfies FocusRegion) : null);
 log.info(`${events.length} événement(s) exporté(s)`);
 

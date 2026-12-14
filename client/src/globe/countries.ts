@@ -1,49 +1,8 @@
 import * as THREE from "three";
-import { feature } from "topojson-client";
-import type { Topology, GeometryCollection } from "topojson-specification";
-import type { FeatureCollection, Position } from "geojson";
 import countriesTopo from "world-atlas/countries-110m.json";
 import { R, planePos, spherePos } from "./geo";
 import { MORPH_GLSL, shared } from "./shaders";
-
-type CountriesTopology = Topology<{ countries: GeometryCollection }>;
-
-interface Country {
-  rings: Position[][];
-  /** Polygones (anneau extérieur + trous) pour le test d'appartenance. */
-  polys: Position[][][];
-  bbox: [number, number, number, number];
-}
-
-/** Anneau contenant le point (règle pair-impair, en lon/lat). */
-function inRing(lon: number, lat: number, ring: Position[]): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i]![0]!, yi = ring[i]![1]!, xj = ring[j]![0]!, yj = ring[j]![1]!;
-    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
-}
-
-function loadCountries(): Country[] {
-  const topo = countriesTopo as unknown as CountriesTopology;
-  const fc = feature(topo, topo.objects.countries) as FeatureCollection;
-  const out: Country[] = [];
-  for (const f of fc.features) {
-    const g = f.geometry;
-    if (!g) continue;
-    const polys: Position[][][] = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
-    if (!polys.length) continue;
-    let minLon = 180, minLat = 90, maxLon = -180, maxLat = -90;
-    for (const poly of polys)
-      for (const p of poly[0]!) {
-        minLon = Math.min(minLon, p[0]!); maxLon = Math.max(maxLon, p[0]!);
-        minLat = Math.min(minLat, p[1]!); maxLat = Math.max(maxLat, p[1]!);
-      }
-    out.push({ rings: polys.flat(), polys, bbox: [minLon, minLat, maxLon, maxLat] });
-  }
-  return out;
-}
+import { findCountry, loadCountries } from "../../../shared/countryShapes";
 
 /**
  * Contours des pays touchés par l'actualité, allumés dans la couleur de leur événement le plus grave.
@@ -51,7 +10,7 @@ function loadCountries(): Country[] {
  */
 export class CountryLayer {
   readonly lines: THREE.LineSegments;
-  private readonly countries = loadCountries();
+  private readonly countries = loadCountries(countriesTopo);
   private readonly state: THREE.DataTexture;
   private readonly data: Float32Array;
   private readonly cache = new Map<string, number>();
@@ -101,19 +60,20 @@ export class CountryLayer {
     const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
     const hit = this.cache.get(key);
     if (hit !== undefined) return hit;
-    const probe = (la: number, lo: number): number =>
-      this.countries.findIndex(
-        (c) =>
-          lo >= c.bbox[0] && lo <= c.bbox[2] && la >= c.bbox[1] && la <= c.bbox[3] &&
-          c.polys.some((poly) => inRing(lo, la, poly[0]!) && !poly.slice(1).some((h) => inRing(lo, la, h))),
-      );
-    let k = probe(lat, lon);
-    for (const [dl, dn] of [[0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]] as const) {
-      if (k >= 0) break;
-      k = probe(lat + dl, lon + dn);
-    }
+    const k = findCountry(this.countries, lat, lon);
     this.cache.set(key, k);
     return k;
+  }
+
+  /** Code ISO à 2 lettres du pays contenant le point, ou "" (en mer, ou territoire sans code). */
+  codeAt(lat: number, lon: number): string {
+    const k = this.countryAt(lat, lon);
+    return k >= 0 ? this.countries[k]!.code : "";
+  }
+
+  /** Centre et étendue du territoire principal d'un pays (code ISO à 2 lettres), pour y zoomer. */
+  viewOf(code: string): { lat: number; lon: number; span: number } | null {
+    return this.countries.find((c) => c.code === code)?.view ?? null;
   }
 
   /** lit : pour chaque pays, couleur et intensité (0..1). */

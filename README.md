@@ -94,6 +94,30 @@ Chaque requête réseau est tentée 3 fois au plus, avec un délai qui double à
 
 Pour suivre une autre région, modifiez dans ce fichier le nom, les pays (codes ISO et codes FIPS de GDELT), les mots-clés, le cadre (`bbox`) et le point de vue (`view`).
 
+## Indice de risque géopolitique (GPR)
+
+La jauge « Risque mondial » de l'en-tête et l'encadré du pays choisi dans la liste viennent de l'indice
+GPR de Dario Caldara et Matteo Iacoviello (« Measuring Geopolitical Risk », *American Economic Review*, 2022),
+publié sur https://www.matteoiacoviello.com/gpr.htm sous licence Creative Commons BY.
+
+- Indice mondial quotidien (normale 1985-2019 = 100), mis à jour par les auteurs chaque lundi ; sous-indices
+  menaces et actes.
+- Indices mensuels pour 44 pays (dont Israël, l'Arabie saoudite, la Turquie, l'Égypte ; pas l'Iran ni l'Irak).
+- `server/gpr.ts` vérifie les fichiers au plus toutes les 6 h, par requêtes conditionnelles : ils ne sont
+  retéléchargés que s'ils ont changé. Aucune clé n'est nécessaire.
+
+## Violence réelle sur le terrain (UCDP)
+
+L'indice GPR mesure l'inquiétude des médias, pas les faits. En regard, HOLOMAP affiche la violence armée
+réellement constatée : le jeu de données mensuel « UCDP Candidate » de l'université d'Uppsala
+(https://ucdp.uu.se/downloads/, licence CC BY), avec affrontements, morts et civils tués par pays.
+
+- Tous les pays, y compris l'Iran, l'Irak, la Syrie, le Liban et le Yémen.
+- Publié chaque mois, avec environ 6 semaines de retard. Les tensions sans violence n'y figurent pas.
+- `server/ucdp.ts` télécharge chaque version mensuelle une seule fois (6 derniers mois) et ne garde que les
+  totaux. Le pays d'un événement est déduit de ses coordonnées, avec la même carte que le globe
+  (`shared/countryShapes.ts`) ; à cette échelle, Gaza est comptée avec Israël.
+
 ## Ajouter une source
 
 **Un flux RSS ou Atom** : ajoutez une entrée dans `config/feeds.json`, puis redémarrez.

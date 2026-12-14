@@ -6,7 +6,7 @@ import "@fontsource/orbitron/500.css";
 import "@fontsource/orbitron/700.css";
 import "./style.css";
 
-import { CATEGORIES, CATEGORY_LABELS, NOTIFY_THRESHOLD, type FocusRegion, type HealthInfo, type NewsEvent } from "../../shared/types";
+import { CATEGORIES, CATEGORY_LABELS, NOTIFY_THRESHOLD, type FocusRegion, type GprData, type HealthInfo, type NewsEvent, type UcdpData } from "../../shared/types";
 import { HoloGlobe, type SavedView } from "./globe/HoloGlobe";
 import { R } from "./globe/geo";
 import { EventStore, type Period } from "./store";
@@ -16,6 +16,7 @@ import { EventPanel } from "./ui/panel";
 import { Toasts } from "./ui/toasts";
 import { AlertLog } from "./ui/alertLog";
 import { EventList } from "./ui/eventList";
+import { GprGauge, countryName, gprCountryCard } from "./ui/gpr";
 import { playAlertSound, saveSettings, settings, unlockAudio } from "./settings";
 
 const globe = new HoloGlobe($("globe"));
@@ -23,6 +24,13 @@ const store = new EventStore();
 const panel = new EventPanel();
 const toasts = new Toasts();
 const log = new AlertLog();
+const gauge = new GprGauge();
+/** Indice de risque géopolitique (Caldara et Iacoviello), null tant qu'il n'est pas chargé. */
+let gpr: GprData | null = null;
+/** Violence armée réelle (UCDP), null tant qu'elle n'est pas chargée. */
+let ucdp: UcdpData | null = null;
+// Pays d'un événement : celui que le globe allume sous son point ; en mer, le code donné par la collecte.
+store.countryOf = (ev) => globe.markers.countries.codeAt(ev.lat, ev.lon) || ev.country;
 // En développement : accès au globe depuis la console pour le débogage.
 if (import.meta.env.DEV) Object.assign(window, { __holo: globe, __store: store });
 
@@ -199,9 +207,12 @@ function updateFocusButton(): void {
   const on = store.region !== null;
   // Nombre d'événements de la région sur la période choisie, que le filtre soit actif ou non.
   const saved = store.region;
+  const savedCountry = store.country;
   store.region = focusRegion.bbox;
+  store.country = null;
   const n = store.countFor(store.period);
   store.region = saved;
+  store.country = savedCountry;
   focusBtn.textContent = `◉ ${focusRegion.name} · ${n}`;
   focusBtn.setAttribute("aria-pressed", String(on));
   focusBtn.title = on ? `Revenir au monde entier (O)` : `N'afficher que : ${focusRegion.name} (O)`;
@@ -220,12 +231,29 @@ function toggleFocus(): void {
 const list = new EventList();
 function refreshList(): void {
   const label = periods.find(([p]) => p === store.period)?.[1] ?? "";
-  const where = store.region && focusRegion ? focusRegion.name : "Monde entier";
+  const region = store.region && focusRegion ? focusRegion.name : "Monde entier";
+  const where = store.country ? `${countryName(store.country)}${store.region && focusRegion ? ` (${focusRegion.name})` : ""}` : region;
   const cats = store.categories.size === CATEGORIES.length ? "toutes catégories" : `${store.categories.size} catégorie(s) sur ${CATEGORIES.length}`;
   list.update(store.visible().map((i) => i.event), `${where} · ${label} · ${cats}`, store.pinnedId);
+  list.setCountries(store.countByCountry(), store.country);
+  list.setCountryInfo(store.country ? gprCountryCard(store.country, gpr, ucdp) : null);
 }
 store.subscribe(refreshList);
 window.setInterval(refreshList, 60000);
+list.onCountry = (code) => {
+  store.setCountry(code);
+  const v = code ? globe.markers.countries.viewOf(code) : null;
+  if (v) {
+    if (!overview) overview = globe.saveView();
+    $("btn-overview").hidden = false;
+    const dist = Math.min(300, Math.max(170, 150 + v.span * 3));
+    void globe.flyTo(v.lat, v.lon, dist, settings.reducedMotion ? 0 : 1600);
+  }
+};
+gauge.onCountry = (code) => {
+  list.toggle(true);
+  list.onCountry(code);
+};
 list.onPick = (ev) => {
   if (window.innerWidth <= 768) list.toggle(false); // sur téléphone, la fiche prend la place de la liste
   void openEvent(store.get(ev.id) ?? ev, true);
@@ -334,7 +362,8 @@ window.addEventListener("keydown", (e) => {
       void globe.toggleFlat();
       break;
     case "Escape":
-      if (!$("log").hidden) log.toggle(false);
+      if (gauge.isOpen) gauge.toggle(false);
+      else if (!$("log").hidden) log.toggle(false);
       else if (!$("panel").hidden) closePanel();
       else if (list.isOpen) list.toggle(false);
       else closePanel();
@@ -379,6 +408,17 @@ async function loadEvents(): Promise<void> {
   }
 }
 
+/** Tension dans les médias (GPR, chaque semaine) et sur le terrain (UCDP, chaque mois) : relues à chaque collecte. */
+async function loadGpr(): Promise<void> {
+  const [g, u] = await Promise.allSettled([api.gpr(), api.ucdp()]);
+  // En cas d'échec, les données précédentes restent affichées.
+  if (g.status === "fulfilled") gpr = g.value;
+  if (u.status === "fulfilled") ucdp = u.value;
+  gauge.set(gpr);
+  gauge.setUcdp(ucdp);
+  refreshList();
+}
+
 async function boot(): Promise<void> {
   applyMotion();
   // Le globe est prêt : on retire l'écran de démarrage sans attendre l'API.
@@ -398,6 +438,8 @@ async function boot(): Promise<void> {
     health = null;
   }
   renderStatus();
+  void loadGpr();
+  if (!STATIC_SITE) window.setInterval(() => void loadGpr(), 3600_000);
   const es = connectStream({
     onStatus: (up) => {
       if (polling) return;
@@ -450,6 +492,7 @@ async function poll(): Promise<void> {
     streamUp = true;
     if (changed) {
       await loadEvents();
+      void loadGpr();
       const alerts = await api.alerts();
       for (const a of alerts.slice().reverse()) {
         if (seenAlerts.has(a.id)) continue;

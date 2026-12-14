@@ -1,4 +1,4 @@
-import type { FocusRegion, HealthInfo, NewsEvent, StreamMessage } from "../../shared/types";
+import type { FocusRegion, GprData, HealthInfo, NewsEvent, StreamMessage, UcdpData } from "../../shared/types";
 
 /**
  * Site statique (GitHub Pages) : pas de serveur, les données sont des fichiers JSON publiés
@@ -32,6 +32,8 @@ export const api = {
   },
   alerts: (): Promise<NewsEvent[]> => getJson(STATIC_SITE ? dataFile("alerts") : `/api/alerts?limit=50`),
   health: (): Promise<HealthInfo> => getJson(STATIC_SITE ? dataFile("health") : `/api/health`),
+  gpr: (): Promise<GprData | null> => getJson(STATIC_SITE ? dataFile("gpr") : `/api/gpr`),
+  ucdp: (): Promise<UcdpData | null> => getJson(STATIC_SITE ? dataFile("ucdp") : `/api/ucdp`),
   focus: (): Promise<FocusRegion | null> => getJson(STATIC_SITE ? dataFile("focus") : `/api/focus`),
 };
 

@@ -4,6 +4,8 @@ import { Repo, openDb } from "./db";
 import { buildApp } from "./app";
 import { Collector } from "./collector";
 import { loadFocus } from "./focus";
+import { loadGpr, refreshGpr } from "./gpr";
+import { loadUcdp, refreshUcdp } from "./ucdp";
 
 const repo = new Repo(openDb(config.dbPath));
 // Ce qui est déjà en base au démarrage ne déclenche pas de rafale d'alertes.
@@ -27,6 +29,8 @@ const { app, broadcaster, pump } = await buildApp({
   // --prod (npm run prod) : le serveur sert aussi le front compilé, sur un seul port (utile pour le partage).
   staticDir: process.env.NODE_ENV === "production" || process.argv.includes("--prod") ? "dist" : undefined,
   focus: loadFocus(config.configDir),
+  gpr: () => loadGpr(repo),
+  ucdp: () => loadUcdp(repo),
 });
 
 setInterval(pump, 1500);
@@ -39,6 +43,8 @@ async function collect(): Promise<void> {
   } catch (err) {
     logger.error(`[collect] ${String(err)}`);
   }
+  await refreshGpr(repo, logger);
+  await refreshUcdp(repo, logger);
   pump();
   broadcaster.send({ type: "health", health: health() });
 }
@@ -54,6 +60,8 @@ logger.info(
   `Fonctions : IA ${collector.features.claude ? collector.aiLabel : "désactivée (règles simples)"}, YouTube ${collector.features.youtube ? "activé" : "désactivé"}, NewsAPI ${collector.features.newsapi ? "activée" : "désactivée"}`,
 );
 if (config.collectEnabled && config.collectOnStart) void collect();
+// Indice GPR et violence réelle (UCDP) : requêtes légères, sans clé ni quota, même quand la collecte est coupée.
+else void refreshGpr(repo, logger).then(() => refreshUcdp(repo, logger));
 
 const shutdown = async (): Promise<void> => {
   await app.close();

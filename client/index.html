@@ -20,8 +20,11 @@
         <span><abbr title="Temps universel coordonné">UTC</abbr> <time id="clock-utc">--:--:--</time></span>
         <span>LOCAL <time id="clock-local">--:--:--</time></span>
       </div>
+      <button id="gpr-btn" class="gpr-btn" aria-expanded="false" aria-controls="gpr-pop" hidden></button>
       <div id="collect-status" class="collect-status" role="status">Connexion…</div>
     </header>
+
+    <aside id="gpr-pop" class="gpr-pop" role="dialog" aria-label="Risque géopolitique mondial" hidden></aside>
 
     <nav class="filters" aria-label="Filtres">
       <div id="category-filters" class="chips" role="group" aria-label="Catégories"></div>
@@ -73,6 +76,12 @@
         <button id="list-close" class="panel-close" aria-label="Fermer la liste">✕</button>
       </div>
       <p id="list-scope" class="list-scope"></p>
+      <div class="list-country">
+        <label for="list-country">Pays</label>
+        <select id="list-country"><option value="">Tous les pays</option></select>
+        <button id="list-country-clear" class="list-country-clear" hidden title="Revenir à tous les pays">✕</button>
+      </div>
+      <div id="list-gpr"></div>
       <ol id="list-items" class="log-list"></ol>
       <p id="list-empty" class="log-empty" hidden>Aucun événement avec ces filtres.</p>
     </aside>

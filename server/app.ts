@@ -3,7 +3,7 @@ import fastifyStatic from "@fastify/static";
 import fs from "node:fs";
 import path from "node:path";
 import type { ServerResponse } from "node:http";
-import type { FocusRegion, HealthInfo, StreamMessage } from "../shared/types";
+import type { FocusRegion, GprData, HealthInfo, StreamMessage, UcdpData } from "../shared/types";
 import type { Repo } from "./db";
 import { shouldNotify } from "./collector/notify";
 
@@ -12,6 +12,10 @@ export interface AppDeps {
   health: () => HealthInfo;
   staticDir?: string;
   focus?: FocusRegion | null;
+  /** Indice de risque géopolitique (null tant qu'il n'a jamais été téléchargé). */
+  gpr?: () => GprData | null;
+  /** Violence armée réelle (UCDP), null tant qu'elle n'a jamais été téléchargée. */
+  ucdp?: () => UcdpData | null;
 }
 
 /** Diffuseur Server-Sent Events. */
@@ -64,6 +68,9 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; b
     const f = deps.focus;
     return f ? ({ name: f.name, bbox: f.bbox, view: f.view } satisfies FocusRegion) : null;
   });
+
+  app.get("/api/gpr", async () => deps.gpr?.() ?? null);
+  app.get("/api/ucdp", async () => deps.ucdp?.() ?? null);
 
   app.get("/api/stream", (req, reply) => {
     reply.hijack();
