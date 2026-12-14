@@ -1,0 +1,31 @@
+{
+  "_comment": "Chaînes YouTube d'actualité. À chaque collecte, HOLOMAP lit leurs dernières vidéos (1 unité de quota par chaîne) et les associe aux événements. channelId est l'identifiant de la chaîne (UC…). Si allowUntrusted vaut false, la recherche YouTube ne retient que ces chaînes.",
+  "allowUntrusted": false,
+  "_priority": "Événements traités en premier par la recherche YouTube (coûteuse en quota), et cherchés dès la gravité 2 au lieu de 3 : ceux de la région de config/focus.json, dans ces catégories. Ajoute « countries » ici pour utiliser d'autres pays que ceux de focus.json.",
+  "priority": {
+    "categories": ["conflit", "politique"]
+  },
+  "channels": [
+    { "name": "Al Jazeera English", "channelId": "UCNye-wNBqNL5ZzHSJj3l8Bg" },
+    { "name": "Al Arabiya English", "channelId": "UCIZJ9a6P_nxCFJTmL0gh_IQ" },
+    { "name": "Middle East Eye", "channelId": "UCR0fZh5SBxxMNYdg0VzRFkg" },
+    { "name": "TRT World", "channelId": "UC7fWeaHhqgM4Ry-RMpM2YYw" },
+    { "name": "The Times of Israel", "channelId": "UCKM3VQFIITaRegPDkLlLeKA" },
+    { "name": "Reuters", "channelId": "UChqUTb7kYRX8-EiaN3XFrSQ" },
+    { "name": "Associated Press", "channelId": "UC52X5wxOL_s5yw0dQk7NtgA" },
+    { "name": "BBC News", "channelId": "UC16niRr50-MSBwiO3YDb3RA" },
+    { "name": "FRANCE 24 English", "channelId": "UCQfwfsi5VrQ8yKZ-UWmAEFg" },
+    { "name": "FRANCE 24", "channelId": "UCCCPCZNChQdGa9EkATeye4g" },
+    { "name": "DW News", "channelId": "UCknLrEdhRCp1aegoMqRaCZg" },
+    { "name": "Sky News", "channelId": "UCoMdktPbSTixAyNGwb-UYkQ" },
+    { "name": "CNN", "channelId": "UCupvZG-5ko_eiXAupbDfxWw" },
+    { "name": "NBC News", "channelId": "UCeY0bbntWzzVIaj2z3QigXg" },
+    { "name": "CBS News", "channelId": "UC8p1vwvWtl6T73JiExfWs1g" },
+    { "name": "ABC News", "channelId": "UCBi2mrWuNuyYy4gbM6fU18Q" },
+    { "name": "Guardian News", "channelId": "UCIRYBXDze5krPDzAEOxFGVA" },
+    { "name": "euronews", "channelId": "UCSrZ3UV4jOidv8ppoVuvW9Q" },
+    { "name": "WION", "channelId": "UC_gUM8rL-Lrg6O3adPW9K1g" },
+    { "name": "Channel 4 News", "channelId": "UCTrQ7HXWRRxr7OsOtodr2_w" },
+    { "name": "PBS NewsHour", "channelId": "UC6ZFN9Tx6xh-skXCuRHCDpQ" }
+  ]
+}

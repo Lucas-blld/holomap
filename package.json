@@ -1,0 +1,53 @@
+{
+  "name": "holomap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Globe holographique d'actualitÃƒÂ© mondiale",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n back,front -c cyan,magenta \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "tsx watch --clear-screen=false server/index.ts",
+    "dev:client": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "start": "tsx server/index.ts",
+    "prod": "vite build && tsx server/index.ts --prod",
+    "share": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/share.ps1",
+    "collect": "tsx scripts/collect.ts",
+    "regeocode": "tsx scripts/regeocode.ts",
+    "repair": "tsx scripts/repair.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@fastify/static": "^11.0.0",
+    "@fontsource/orbitron": "^5.3.1",
+    "@fontsource/rajdhani": "^5.3.1",
+    "better-sqlite3": "^13.2.0",
+    "dotenv": "^18.0.10",
+    "fast-xml-parser": "^5.12.1",
+    "fastify": "^5.12.8",
+    "node-cron": "^4.6.0",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/geojson": "^7946.0.16",
+    "@types/node": "^26.6.11",
+    "@types/node-cron": "^3.0.11",
+    "@types/three": "^0.187.0",
+    "@types/topojson-client": "^3.1.5",
+    "concurrently": "^10.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true,
+    "esbuild@0.28.2": true
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "_comment": "Région suivie de près. Ses articles passent en premier quand la collecte doit faire un tri, GDELT lui réserve des places, et la recherche de vidéos la traite d'abord. Le bouton du globe porte le nom « name » et cadre la zone « bbox » (latitudes et longitudes min/max). countries : codes ISO ; gdelt : codes pays FIPS utilisés par GDELT ; keywords : mots qui signalent un article de la région.",
+  "name": "Moyen-Orient",
+  "countries": ["IL", "PS", "LB", "SY", "IQ", "IR", "YE", "SA", "JO", "AE", "QA", "KW", "BH", "OM", "EG", "TR", "CY"],
+  "gdelt": ["IS", "GZ", "WE", "LE", "SY", "IZ", "IR", "YM", "SA", "JO", "AE", "QA", "KU", "BA", "MU", "EG", "TU", "CY"],
+  "keywords": [
+    "israel", "gaza", "west bank", "cisjordanie", "palestin", "hamas", "hezbollah", "houthi", "lebanon", "liban", "syria", "syrie",
+    "iraq", "irak", "iran", "tehran", "teheran", "yemen", "sanaa", "saudi", "saoudien", "arabie saoudite", "riyadh", "riyad",
+    "jordan", "jordanie", "qatar", "doha", "emirat", "uae", "kuwait", "bahrain", "oman", "red sea", "mer rouge", "hormuz", "ormuz",
+    "netanyahu", "eisenkot", "knesset", "idf", "tsahal", "irgc", "khamenei", "erdogan", "assad", "middle east", "moyen-orient", "proche-orient"
+  ],
+  "bbox": { "minLat": 12, "maxLat": 42, "minLon": 25, "maxLon": 63 },
+  "view": { "lat": 28, "lon": 44 },
+  "gdeltSlots": 40
+}

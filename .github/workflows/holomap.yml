@@ -1,0 +1,86 @@
+# HOLOMAP sans PC allumé : collecte toutes les heures sur GitHub Actions, site publié sur GitHub Pages.
+# La base SQLite est conservée entre deux exécutions dans la release « data-store » du dépôt.
+name: HOLOMAP — collecte horaire et site
+
+on:
+  schedule:
+    - cron: "7 * * * *" # à HH:07, pour éviter l'heure pile, très chargée sur GitHub
+  workflow_dispatch: # bouton « Run workflow » pour lancer une collecte à la main
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # release « data-store » (sauvegarde de la base)
+  pages: write
+  id-token: write
+
+concurrency:
+  group: holomap
+  cancel-in-progress: false
+
+jobs:
+  collecte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DB_PATH: data/holomap.db
+      # Clés : secrets du dépôt (Settings › Secrets and variables › Actions), jamais dans le code.
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      NEWSAPI_KEY: ${{ secrets.NEWSAPI_KEY }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      NOMINATIM_USER_AGENT: ${{ secrets.NOMINATIM_USER_AGENT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Restaurer la base
+        run: |
+          mkdir -p data
+          if gh release download data-store -p holomap.db.gz -D data --clobber; then
+            gunzip -f data/holomap.db.gz && echo "Base restaurée."
+          else
+            echo "Pas encore de sauvegarde : base neuve."
+          fi
+
+      - name: Compiler le site statique
+        run: npx vite build
+        env:
+          VITE_STATIC_DATA: "1"
+
+      - name: Collecter et exporter les données
+        # Une collecte en échec ne doit pas empêcher de publier les données déjà en base.
+        continue-on-error: true
+        run: npx tsx scripts/github-run.ts
+
+      - name: Sauvegarder la base
+        if: always()
+        run: |
+          test -f data/holomap.db || exit 0
+          gzip -kf data/holomap.db
+          gh release view data-store > /dev/null 2>&1 || \
+            gh release create data-store --prerelease --title "Base HOLOMAP (automatique)" \
+              --notes "Base SQLite conservée entre deux collectes horaires. Ne pas supprimer."
+          gh release upload data-store data/holomap.db.gz --clobber
+
+      - name: Vérifier l'export
+        run: test -s dist/data/events.json
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

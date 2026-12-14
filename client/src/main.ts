@@ -1,0 +1,471 @@
+import "@fontsource/rajdhani/400.css";
+import "@fontsource/rajdhani/500.css";
+import "@fontsource/rajdhani/600.css";
+import "@fontsource/rajdhani/700.css";
+import "@fontsource/orbitron/500.css";
+import "@fontsource/orbitron/700.css";
+import "./style.css";
+
+import { CATEGORIES, CATEGORY_LABELS, NOTIFY_THRESHOLD, type FocusRegion, type HealthInfo, type NewsEvent } from "../../shared/types";
+import { HoloGlobe, type SavedView } from "./globe/HoloGlobe";
+import { R } from "./globe/geo";
+import { EventStore, type Period } from "./store";
+import { STATIC_SITE, api, connectStream } from "./api";
+import { $, clock, el, placeLabel, relative, sevColor } from "./format";
+import { EventPanel } from "./ui/panel";
+import { Toasts } from "./ui/toasts";
+import { AlertLog } from "./ui/alertLog";
+import { EventList } from "./ui/eventList";
+import { playAlertSound, saveSettings, settings, unlockAudio } from "./settings";
+
+const globe = new HoloGlobe($("globe"));
+const store = new EventStore();
+const panel = new EventPanel();
+const toasts = new Toasts();
+const log = new AlertLog();
+// En développement : accès au globe depuis la console pour le débogage.
+if (import.meta.env.DEV) Object.assign(window, { __holo: globe, __store: store });
+
+/** Vue mémorisée avant un zoom automatique, pour « Retour vue d'ensemble ». */
+let overview: SavedView | null = null;
+
+// ------------------------------------------------------------------ marqueurs
+store.subscribe(() => globe.markers.setItems(store.visible()));
+// L'âge des événements évolue : rafraîchit l'estompage chaque minute.
+window.setInterval(() => globe.markers.setItems(store.visible()), 60000);
+
+// ------------------------------------------------------------------ fiche
+async function openEvent(ev: NewsEvent, fly: boolean): Promise<void> {
+  store.setPinned(ev.id);
+  globe.markers.setSelected(ev.id);
+  globe.setPanelOpen(true);
+  document.body.classList.add("panel-open");
+  panel.show(ev);
+  if (fly) {
+    if (!overview) overview = globe.saveView();
+    $("btn-overview").hidden = false;
+    await globe.flyTo(ev.lat, ev.lon, 200);
+  }
+}
+
+function closePanel(): void {
+  panel.hide();
+  globe.markers.setSelected(null);
+  globe.setPanelOpen(false);
+  document.body.classList.remove("panel-open");
+  store.setPinned(null);
+}
+
+panel.onClose = closePanel;
+globe.onSelect = (ev) => void openEvent(ev, false);
+toasts.onZoom = (ev) => void openEvent(store.get(ev.id) ?? ev, true);
+log.onPick = (ev) => {
+  log.toggle(false);
+  void openEvent(store.get(ev.id) ?? ev, true);
+};
+
+$("btn-overview").addEventListener("click", () => void backToOverview());
+async function backToOverview(): Promise<void> {
+  closePanel();
+  $("btn-overview").hidden = true;
+  const v = overview;
+  overview = null;
+  if (v) await globe.restoreView(v);
+}
+
+// ------------------------------------------------------------------ infobulle
+const tip = $("tooltip");
+globe.onHover = (ev, x, y) => {
+  if (!ev) {
+    tip.hidden = true;
+    return;
+  }
+  tip.style.setProperty("--sev", sevColor(ev));
+  tip.replaceChildren(el("div", "t", ev.title), el("div", "m", `${placeLabel(ev)} · ${clock(ev.occurredAt)} · ${relative(ev.occurredAt)}`));
+  tip.style.left = `${Math.min(x, window.innerWidth - 300)}px`;
+  tip.style.top = `${Math.min(y, window.innerHeight - 90)}px`;
+  tip.hidden = false;
+};
+
+// ------------------------------------------------------------------ alertes
+function handleAlert(ev: NewsEvent): void {
+  store.upsert(ev);
+  log.add(ev);
+  playAlertSound(ev.severity);
+  browserNotify(ev);
+  // Zoom automatique seulement si l'utilisateur ne manipule pas le globe,
+  // et pas plus d'un toutes les 10 s (sinon le bandeau propose « Zoomer »).
+  const shown = toasts.show(ev, !globe.isUserInteracting() && Date.now() - lastAutoZoom > 10000);
+  const auto = shown && !globe.isUserInteracting() && Date.now() - lastAutoZoom > 10000;
+  if (auto) {
+    lastAutoZoom = Date.now();
+    void openEvent(ev, true);
+  }
+}
+let lastAutoZoom = 0;
+
+function browserNotify(ev: NewsEvent): void {
+  if (!("Notification" in window) || Notification.permission !== "granted" || !document.hidden) return;
+  const n = new Notification(`HOLOMAP · ${ev.title}`, {
+    body: `${placeLabel(ev)} · gravité ${ev.severity}/5`,
+    tag: ev.id,
+    icon: "/favicon.svg",
+  });
+  n.onclick = () => {
+    window.focus();
+    void openEvent(store.get(ev.id) ?? ev, true);
+    n.close();
+  };
+}
+
+// ------------------------------------------------------------------ en-tête
+function tickClocks(): void {
+  const now = new Date();
+  $("clock-utc").textContent = now.toISOString().slice(11, 19);
+  $("clock-local").textContent = now.toLocaleTimeString("fr-FR");
+}
+tickClocks();
+window.setInterval(tickClocks, 1000);
+
+let health: HealthInfo | null = null;
+let streamUp = false;
+function renderStatus(): void {
+  const s = $("collect-status");
+  s.classList.remove("stale", "offline");
+  if (!streamUp && !health) {
+    s.textContent = "Serveur injoignable";
+    s.classList.add("offline");
+    return;
+  }
+  const last = health?.lastSuccessAt;
+  if (!last) {
+    s.textContent = "Aucune collecte réussie pour l'instant";
+    s.classList.add("stale");
+    return;
+  }
+  const min = Math.round((Date.now() - new Date(last).getTime()) / 60000);
+  s.textContent = `Dernière mise à jour ${min < 1 ? "à l'instant" : `il y a ${min} min`}`;
+  s.title = `Dernière collecte réussie : ${new Date(last).toLocaleString("fr-FR")}`;
+  if (min > 90) s.classList.add("stale");
+  if (!streamUp) {
+    s.classList.add("offline");
+    s.textContent += " · flux déconnecté";
+  }
+}
+window.setInterval(renderStatus, 30000);
+
+// ------------------------------------------------------------------ filtres
+const catBox = $("category-filters");
+for (const c of CATEGORIES) {
+  const b = el("button", "chip", CATEGORY_LABELS[c]);
+  b.setAttribute("aria-pressed", "true");
+  b.addEventListener("click", () => {
+    store.toggleCategory(c);
+    b.setAttribute("aria-pressed", String(store.categories.has(c)));
+  });
+  catBox.append(b);
+}
+const periods: [Period, string][] = [
+  [1, "1 h"],
+  [24, "24 h"],
+  [168, "7 j"],
+];
+const perBox = $("period-filters");
+const periodBtns = periods.map(([p, label]) => {
+  const b = el("button", "seg", label);
+  b.setAttribute("role", "radio");
+  b.setAttribute("aria-checked", String(p === store.period));
+  b.addEventListener("click", () => void setPeriod(p));
+  perBox.append(b);
+  return [p, b] as const;
+});
+/** Affiche le nombre d'événements de chaque période sur son bouton (« 24 h · 445 »). */
+function updatePeriodCounts(): void {
+  for (const [p, b] of periodBtns) {
+    const label = periods.find(([q]) => q === p)![1];
+    const n = store.countFor(p);
+    b.textContent = `${label} · ${n}`;
+    b.title = `${n} événement(s) sur ${label === "7 j" ? "7 jours" : label === "24 h" ? "24 heures" : "la dernière heure"}`;
+  }
+}
+store.subscribe(updatePeriodCounts);
+window.setInterval(updatePeriodCounts, 60000);
+
+// ------------------------------------------------------------------ région suivie (config/focus.json)
+let focusBtn: HTMLButtonElement | null = null;
+let focusRegion: FocusRegion | null = null;
+function updateFocusButton(): void {
+  if (!focusBtn || !focusRegion) return;
+  const on = store.region !== null;
+  // Nombre d'événements de la région sur la période choisie, que le filtre soit actif ou non.
+  const saved = store.region;
+  store.region = focusRegion.bbox;
+  const n = store.countFor(store.period);
+  store.region = saved;
+  focusBtn.textContent = `◉ ${focusRegion.name} · ${n}`;
+  focusBtn.setAttribute("aria-pressed", String(on));
+  focusBtn.title = on ? `Revenir au monde entier (O)` : `N'afficher que : ${focusRegion.name} (O)`;
+}
+function toggleFocus(): void {
+  if (!focusRegion) return;
+  const on = store.region === null;
+  store.setRegion(on ? focusRegion.bbox : null);
+  if (on) {
+    void globe.flyTo(focusRegion.view.lat, focusRegion.view.lon, 235, settings.reducedMotion ? 0 : 1800);
+    if (window.innerWidth > 768) list.toggle(true); // la liste accompagne le zoom sur la région (sur ordinateur)
+  }
+}
+
+// ------------------------------------------------------------------ liste des événements
+const list = new EventList();
+function refreshList(): void {
+  const label = periods.find(([p]) => p === store.period)?.[1] ?? "";
+  const where = store.region && focusRegion ? focusRegion.name : "Monde entier";
+  const cats = store.categories.size === CATEGORIES.length ? "toutes catégories" : `${store.categories.size} catégorie(s) sur ${CATEGORIES.length}`;
+  list.update(store.visible().map((i) => i.event), `${where} · ${label} · ${cats}`, store.pinnedId);
+}
+store.subscribe(refreshList);
+window.setInterval(refreshList, 60000);
+list.onPick = (ev) => {
+  if (window.innerWidth <= 768) list.toggle(false); // sur téléphone, la fiche prend la place de la liste
+  void openEvent(store.get(ev.id) ?? ev, true);
+};
+/** Sur un écran étroit, les filtres centrés passent au-dessus de la liste : on la fait commencer sous eux. */
+function placeList(): void {
+  const filters = $("period-filters").getBoundingClientRect();
+  const top = filters.left < 16 + 380 + 12 ? Math.round(filters.bottom + 10) : 132;
+  document.body.style.setProperty("--list-top", `${top}px`);
+}
+window.addEventListener("resize", () => list.isOpen && placeList());
+list.onToggle = (open) => {
+  if (open) {
+    placeList();
+    refreshList();
+  }
+};
+void api
+  .focus()
+  .then((f) => {
+    if (!f) return;
+    focusRegion = f;
+    focusBtn = el("button", "chip focus-chip") as HTMLButtonElement;
+    focusBtn.addEventListener("click", toggleFocus);
+    $("period-filters").before(focusBtn);
+    store.subscribe(updateFocusButton);
+    updateFocusButton();
+  })
+  .catch(() => undefined);
+async function setPeriod(p: Period): Promise<void> {
+  periodBtns.forEach(([q, b]) => b.setAttribute("aria-checked", String(q === p)));
+  const needFetch = p > store.period;
+  store.setPeriod(p);
+  if (needFetch) await loadEvents();
+}
+
+// ------------------------------------------------------------------ boutons et clavier
+const btn = (id: string): HTMLButtonElement => $(id) as HTMLButtonElement;
+function syncButtons(): void {
+  btn("btn-satellite").setAttribute("aria-pressed", String(globe.isSatellite()));
+  btn("btn-flat").setAttribute("aria-pressed", String(globe.getMode() === "flat"));
+  btn("btn-rotate").setAttribute("aria-pressed", String(!globe.isRotationPaused()));
+  btn("btn-sound").setAttribute("aria-pressed", String(settings.sound));
+  btn("btn-motion").setAttribute("aria-pressed", String(settings.reducedMotion));
+  $("sat-hud").hidden = !globe.isSatellite();
+  const perm = "Notification" in window ? Notification.permission : "denied";
+  const nb = btn("btn-notify");
+  nb.setAttribute("aria-pressed", String(perm === "granted"));
+  nb.title =
+    perm === "granted" ? "Notifications du navigateur activées" : perm === "denied" ? "Notifications bloquées par le navigateur" : "Activer les notifications du navigateur";
+}
+globe.onStateChange = syncButtons;
+
+btn("btn-satellite").addEventListener("click", () => void globe.toggleSatellite());
+btn("btn-flat").addEventListener("click", () => void globe.toggleFlat());
+btn("btn-rotate").addEventListener("click", () => globe.toggleRotation());
+btn("btn-sound").addEventListener("click", () => {
+  settings.sound = !settings.sound;
+  saveSettings();
+  syncButtons();
+});
+btn("btn-motion").addEventListener("click", () => {
+  settings.reducedMotion = !settings.reducedMotion;
+  saveSettings();
+  applyMotion();
+});
+btn("btn-notify").addEventListener("click", async () => {
+  if (!("Notification" in window)) return;
+  // Demandé uniquement sur clic, jamais au chargement.
+  if (Notification.permission === "default") await Notification.requestPermission();
+  syncButtons();
+});
+function applyMotion(): void {
+  globe.setReducedMotion(settings.reducedMotion);
+  document.documentElement.classList.toggle("reduced-motion", settings.reducedMotion);
+  syncButtons();
+}
+
+window.addEventListener("pointerdown", unlockAudio, { once: false });
+window.addEventListener("keydown", (e) => {
+  unlockAudio();
+  const target = e.target as HTMLElement;
+  const typing = target.closest("input, textarea, select, [contenteditable]");
+  if (typing) return;
+  const onControl = target.closest("button, a");
+  switch (e.key) {
+    case " ":
+      if (onControl) return; // laisse l'espace activer le bouton
+      e.preventDefault();
+      globe.toggleRotation();
+      break;
+    case "v":
+    case "V":
+      void globe.toggleSatellite();
+      break;
+    case "o":
+    case "O":
+      toggleFocus();
+      break;
+    case "l":
+    case "L":
+      list.toggle();
+      break;
+    case "m":
+    case "M":
+      void globe.toggleFlat();
+      break;
+    case "Escape":
+      if (!$("log").hidden) log.toggle(false);
+      else if (!$("panel").hidden) closePanel();
+      else if (list.isOpen) list.toggle(false);
+      else closePanel();
+      break;
+    case "ArrowLeft":
+      globe.nudge(-1, 0);
+      e.preventDefault();
+      break;
+    case "ArrowRight":
+      globe.nudge(1, 0);
+      e.preventDefault();
+      break;
+    case "ArrowUp":
+      globe.nudge(0, 1);
+      e.preventDefault();
+      break;
+    case "ArrowDown":
+      globe.nudge(0, -1);
+      e.preventDefault();
+      break;
+  }
+});
+
+// Lecture des coordonnées en vue satellite.
+const readout = $("sat-readout");
+globe.onFrame = () => {
+  if (!globe.isSatellite()) return;
+  const { lat, lon } = globe.getCenterLatLon();
+  const altKm = globe.getMode() === "globe" ? Math.round(((globe.getDistance() - R) / R) * 6371) : null;
+  const ns = lat >= 0 ? "N" : "S";
+  const ew = lon >= 0 ? "E" : "O";
+  readout.textContent = `${Math.abs(lat).toFixed(2)}° ${ns}  ${Math.abs(lon).toFixed(2)}° ${ew}${altKm ? `  ·  ALT ${altKm.toLocaleString("fr-FR")} KM` : ""}`;
+};
+
+// ------------------------------------------------------------------ données
+async function loadEvents(): Promise<void> {
+  try {
+    // Toujours 7 jours : les compteurs des trois périodes restent justes, quel que soit le filtre choisi.
+    store.replaceAll(await api.events(168));
+  } catch (err) {
+    console.warn("Chargement des événements impossible", err);
+  }
+}
+
+async function boot(): Promise<void> {
+  applyMotion();
+  // Le globe est prêt : on retire l'écran de démarrage sans attendre l'API.
+  window.setTimeout(() => $("boot").classList.add("done"), 200);
+  window.setTimeout(() => ($("boot").hidden = true), 1100);
+  await loadEvents();
+  try {
+    const alerts = await api.alerts();
+    alerts.forEach((a) => seenAlerts.add(a.id));
+    log.setAll(alerts);
+  } catch {
+    /* journal vide */
+  }
+  try {
+    health = await api.health();
+  } catch {
+    health = null;
+  }
+  renderStatus();
+  const es = connectStream({
+    onStatus: (up) => {
+      if (polling) return;
+      streamUp = up;
+      renderStatus();
+    },
+    onMessage: (msg) => {
+      streamAlive = true;
+      if (msg.type === "health") {
+        health = msg.health;
+        renderStatus();
+      } else if (msg.type === "alert") {
+        if (msg.event.severity >= NOTIFY_THRESHOLD) handleAlert(msg.event);
+        else store.upsert(msg.event);
+      } else {
+        store.upsert(msg.event);
+        if (panel.openId === msg.event.id) panel.show(msg.event);
+      }
+    },
+  });
+  // Site statique (GitHub Pages) : relevé périodique d'emblée. Sinon, le serveur envoie son état dès la
+  // connexion ; rien au bout de 8 s : un relais bloque le flux (tunnel Cloudflare) → relevé périodique.
+  window.setTimeout(
+    () => {
+      if (streamAlive) return;
+      es.close();
+      polling = true;
+      streamUp = true;
+      renderStatus();
+      window.setInterval(() => void poll(), POLL_MS);
+      if (!STATIC_SITE) void poll();
+    },
+    STATIC_SITE ? 0 : 8000,
+  );
+}
+
+// ------------------------------------------------------------------ repli sans flux en direct
+// Le site statique ne change qu'à la fin de chaque collecte horaire : un relevé toutes les 2 min suffit.
+const POLL_MS = STATIC_SITE ? 120_000 : 30_000;
+let streamAlive = false;
+let polling = false;
+const seenAlerts = new Set<string>();
+
+/** Relève l'état du serveur ; à la fin de chaque collecte, recharge événements et alertes. */
+async function poll(): Promise<void> {
+  try {
+    const h = await api.health();
+    const changed = h.lastRun?.finishedAt !== health?.lastRun?.finishedAt || h.lastSuccessAt !== health?.lastSuccessAt;
+    health = h;
+    streamUp = true;
+    if (changed) {
+      await loadEvents();
+      const alerts = await api.alerts();
+      for (const a of alerts.slice().reverse()) {
+        if (seenAlerts.has(a.id)) continue;
+        seenAlerts.add(a.id);
+        if (a.severity >= NOTIFY_THRESHOLD) handleAlert(a);
+        else log.add(a);
+      }
+      if (panel.openId) {
+        const open = store.get(panel.openId);
+        if (open) panel.show(open);
+      }
+    }
+  } catch {
+    streamUp = false;
+  }
+  renderStatus();
+}
+
+void boot();

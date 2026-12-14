@@ -1,0 +1,18 @@
+services:
+  holomap:
+    build: .
+    container_name: holomap
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      API_PORT: 8787
+      DB_PATH: /app/data/holomap.db
+    ports:
+      - "8787:8787"
+    volumes:
+      - holomap-data:/app/data
+
+volumes:
+  holomap-data:

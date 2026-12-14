@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+# Binaire cloudflared (53 Mo) : téléchargé à part, voir README
+tools/
+# Réglages locaux de Claude / de l'éditeur
+.claude/
