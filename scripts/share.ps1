@@ -1,4 +1,4 @@
-# Ouvre un lien public vers HOLOMAP (Cloudflare Tunnel, gratuit, sans compte).
+﻿# Ouvre un lien public vers HOLOMAP (Cloudflare Tunnel, gratuit, sans compte).
 # Prérequis : HOLOMAP lancé en production (npm run prod) sur le port 8787.
 # Le lien reste valable tant que cette fenêtre est ouverte ; il change à chaque relance.
 $exe = Join-Path $PSScriptRoot "..\tools\cloudflared\cloudflared.exe"
