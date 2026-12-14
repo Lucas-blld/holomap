@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "7 * * * *" # à HH:07, pour éviter l'heure pile, très chargée sur GitHub
   workflow_dispatch: # bouton « Run workflow » pour lancer une collecte à la main
+    inputs:
+      collecter:
+        description: "Collecter (décocher : republier seulement les données existantes)"
+        type: boolean
+        default: true
   push:
     branches: [main]
 
@@ -22,9 +27,6 @@ jobs:
   collecte:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     env:
       GH_TOKEN: ${{ github.token }}
       DB_PATH: data/holomap.db
@@ -61,7 +63,8 @@ jobs:
       - name: Collecter et exporter les données
         # Une collecte en échec ne doit pas empêcher de publier les données déjà en base.
         continue-on-error: true
-        run: npx tsx scripts/github-run.ts
+        # Exécutions planifiées : pas d'entrée, donc collecte. « collecter » décoché : export seul.
+        run: npx tsx scripts/github-run.ts ${{ github.event.inputs.collecter == 'false' && '--no-collect' || '' }}
 
       - name: Sauvegarder la base
         if: always()
@@ -82,5 +85,14 @@ jobs:
         with:
           path: dist
 
+  # Publication dans une tâche à part : l'artefact du site n'est visible qu'une fois la tâche
+  # précédente terminée (dans la même tâche, deploy-pages ne le trouvait pas).
+  publication:
+    needs: collecte
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
