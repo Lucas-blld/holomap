@@ -15,6 +15,8 @@ const bool = (name: string, fallback: boolean): boolean => {
 export const config = {
   port: num("API_PORT", 8787),
   dbPath: path.resolve(str("DB_PATH", "./data/holomap.db")),
+  // false : le serveur ne collecte plus du tout (la collecte tourne ailleurs, p. ex. sur GitHub Actions).
+  collectEnabled: bool("COLLECT_ENABLED", true),
   collectOnStart: bool("COLLECT_ON_START", true),
   collectCron: str("COLLECT_CRON", "0 * * * *"),
   maxArticlesPerRun: num("MAX_ARTICLES_PER_RUN", 120),

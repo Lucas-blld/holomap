@@ -43,15 +43,17 @@ async function collect(): Promise<void> {
   broadcaster.send({ type: "health", health: health() });
 }
 
-cron.schedule(config.collectCron, () => void collect());
+if (config.collectEnabled) cron.schedule(config.collectCron, () => void collect());
 
 const host = process.env.HOST ?? "127.0.0.1";
 await app.listen({ port: config.port, host });
-logger.info(`HOLOMAP API sur http://${host}:${config.port} · collecte « ${config.collectCron} »`);
+logger.info(
+  `HOLOMAP API sur http://${host}:${config.port} · ${config.collectEnabled ? `collecte « ${config.collectCron} »` : "collecte désactivée (COLLECT_ENABLED=false)"}`,
+);
 logger.info(
   `Fonctions : IA ${collector.features.claude ? collector.aiLabel : "désactivée (règles simples)"}, YouTube ${collector.features.youtube ? "activé" : "désactivé"}, NewsAPI ${collector.features.newsapi ? "activée" : "désactivée"}`,
 );
-if (config.collectOnStart) void collect();
+if (config.collectEnabled && config.collectOnStart) void collect();
 
 const shutdown = async (): Promise<void> => {
   await app.close();
