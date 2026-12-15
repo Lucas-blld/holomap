@@ -4,7 +4,9 @@ name: HOLOMAP — collecte horaire et site
 
 on:
   schedule:
-    - cron: "7 * * * *" # à HH:07, pour éviter l'heure pile, très chargée sur GitHub
+    # À HH:17 : loin de l'heure pile, où GitHub retarde ou saute des exécutions planifiées.
+    # Ne jamais mettre [skip ci] dans un commit qui modifie ce fichier : la planification ne serait pas enregistrée.
+    - cron: "17 * * * *"
   workflow_dispatch: # bouton « Run workflow » pour lancer une collecte à la main
     inputs:
       collecter:

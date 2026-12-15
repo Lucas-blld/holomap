@@ -174,7 +174,7 @@ npx pm2 save
 
 Le workflow `.github/workflows/holomap.yml` fait tourner HOLOMAP gratuitement sur GitHub :
 
-- toutes les heures (à HH:07), GitHub Actions lance une collecte (`scripts/github-run.ts`) puis exporte les données en JSON ;
+- toutes les heures (à HH:17), GitHub Actions lance une collecte (`scripts/github-run.ts`) puis exporte les données en JSON ;
 - le site est publié sur GitHub Pages en version statique (`VITE_STATIC_DATA=1`) : la page lit `data/*.json` et vérifie toutes les 2 minutes si une collecte s'est terminée ;
 - la base SQLite est conservée d'une heure à l'autre dans la release `data-store` du dépôt (ne pas la supprimer) ;
 - les clés sont des secrets du dépôt (Settings › Secrets and variables › Actions). Pour les copier depuis `.env` sans les afficher : `powershell -ExecutionPolicy Bypass -File scripts/github-secrets.ps1` (après `gh auth login`).
