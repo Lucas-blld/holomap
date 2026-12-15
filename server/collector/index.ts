@@ -29,6 +29,8 @@ const MAX_VIDEO_SEARCHES_PER_RUN = 3;
 // Traduction anglaise des événements enregistrés avant le bouton FR / EN : une requête de 100 par collecte,
 // en plus du budget d'analyse, jusqu'à épuisement du stock (événements de la semaine affichée).
 const TRANSLATE_WINDOW_MS = 8 * 24 * 3600_000;
+// Articles récents jamais analysés (quota épuisé) repris à chaque collecte : 8 lots Groq de 8.
+const BACKLOG_ANALYSIS_MAX = 64;
 const PRIORITY_MIN_COVERAGE = 0.4;
 
 export class Collector {
@@ -225,7 +227,8 @@ export class Collector {
       }
       if (this.videos.youtubeEnabled) await this.attachVideos(now);
 
-      // 7. Version anglaise des événements qui n'en ont pas encore.
+      // 7. Rattrapage avec le budget restant : articles récents jamais analysés, puis version anglaise des anciens.
+      await this.analyzeBacklog(now);
       await this.translateBacklog(now);
 
       if (!this.enricher.enabled) this.log.info("[collect] aucune IA configurée (Claude ou Gemini) : titres et gravités par défaut");
@@ -252,6 +255,30 @@ export class Collector {
         `${eventsCreated} événements créés, ${eventsUpdated} mis à jour, ${errors.length} erreur(s)`,
     );
     return result;
+  }
+
+  /** Analyse les articles récents laissés aux règles simples (quota de Gemini épuisé lors d'une collecte). */
+  private async analyzeBacklog(now: number): Promise<void> {
+    if (!this.enricher.enabled) return;
+    const rows = this.repo.unanalyzed(new Date(now - MAX_AGE_MS).toISOString(), BACKLOG_ANALYSIS_MAX);
+    if (!rows.length) return;
+    const res = await this.enricher.enrichBacklog(
+      rows.map((r) => ({
+        title: r.rawTitle,
+        description: r.summary.startsWith("Article de ") ? undefined : r.summary,
+        sourceName: r.sourceName,
+        publishedAt: r.occurredAt,
+        placeHint: r.place,
+      })),
+    );
+    let done = 0;
+    rows.forEach((r, i) => {
+      const a = res[i];
+      if (!a) return;
+      this.repo.setAnalysis(r.id, { title: a.titleFr, summary: a.summaryFr, titleEn: a.titleEn, summaryEn: a.summaryEn, category: a.category, severity: a.severity });
+      done++;
+    });
+    this.log.info(`[collect] rattrapage : ${done}/${rows.length} article(s) récent(s) analysé(s) après coup`);
   }
 
   /** Traduit en anglais quelques événements anciens à chaque collecte (budget : config.translateRequestsPerRun). */

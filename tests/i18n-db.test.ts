@@ -39,6 +39,22 @@ describe("titres en anglais (bouton FR / EN)", () => {
     repo.setTranslation("a", "Old one", "Summary in English.");
     expect(repo.getEvent("a")!.titleEn).toBe("Old one");
     expect(repo.untranslated("2026-11-01T00:00:00Z", 10)).toEqual([]);
+
+    // Rattrapage d'analyse : un événement resté avec le titre de sa source est repris, puis sort de la liste.
+    const raw = repo.insertEvent({
+      title: "Strike hits Beirut suburb", summary: "Article de Reuters. Ouvre la source pour lire le détail.",
+      titleEn: "Strike hits Beirut suburb", summaryEn: "Article from Reuters. Open the source for details.",
+      category: "conflit", severity: 2, lat: 33.8, lon: 35.5, place: "Beirut", country: "LB",
+      occurredAt: "2026-12-15T09:00:00Z", rawTitle: "Strike hits Beirut suburb", sources: [],
+    });
+    expect(repo.unanalyzed("2026-12-14T00:00:00Z", 10).map((r) => r.id)).toEqual([raw]);
+    repo.setAnalysis(raw, {
+      title: "Frappe sur la banlieue de Beyrouth", summary: "Résumé.", titleEn: "Strike on Beirut suburb", summaryEn: "Summary.",
+      category: "conflit", severity: 4,
+    });
+    const done = repo.getEvent(raw)!;
+    expect([done.title, done.titleEn, done.severity]).toEqual(["Frappe sur la banlieue de Beyrouth", "Strike on Beirut suburb", 4]);
+    expect(repo.unanalyzed("2026-12-14T00:00:00Z", 10)).toEqual([]);
   });
 
   it("traduit sans IA le résumé générique", () => {

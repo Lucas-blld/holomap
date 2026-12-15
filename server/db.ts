@@ -301,6 +301,31 @@ export class Repo {
       .all(sinceIso, limit) as { id: string; title: string; summary: string }[];
   }
 
+  /**
+   * Événements récents que l'IA n'a jamais analysés (titre resté celui de la source, souvent en anglais),
+   * les plus graves et les plus récents d'abord, avec le nom et la date de leur première source.
+   */
+  unanalyzed(sinceIso: string, limit: number): { id: string; rawTitle: string; summary: string; place: string; occurredAt: string; sourceName: string }[] {
+    return this.db
+      .prepare(
+        `SELECT e.id, e.raw_title AS rawTitle, e.summary, e.place, e.occurred_at AS occurredAt,
+           COALESCE((SELECT s.name FROM sources s WHERE s.event_id = e.id ORDER BY s.published_at LIMIT 1), '?') AS sourceName
+         FROM events e WHERE e.demo = 0 AND e.title = e.raw_title AND e.raw_title <> '' AND e.occurred_at >= ?
+         ORDER BY e.severity DESC, e.occurred_at DESC LIMIT ?`,
+      )
+      .all(sinceIso, limit) as { id: string; rawTitle: string; summary: string; place: string; occurredAt: string; sourceName: string }[];
+  }
+
+  /** Résultat d'une analyse tardive : textes, catégorie et gravité (le lieu ne change pas). */
+  setAnalysis(eventId: string, a: { title: string; summary: string; titleEn: string; summaryEn: string; category: Category; severity: Severity }): void {
+    this.db
+      .prepare(
+        `UPDATE events SET title = ?, summary = ?, title_en = ?, summary_en = ?, category = ?, severity = ?,
+         updated_at = ?, broadcast_at = NULL WHERE id = ?`,
+      )
+      .run(a.title, a.summary, a.titleEn, a.summaryEn, a.category, a.severity, new Date().toISOString(), eventId);
+  }
+
   setTranslation(eventId: string, titleEn: string, summaryEn: string): void {
     this.db
       .prepare("UPDATE events SET title_en = ?, summary_en = ?, updated_at = ?, broadcast_at = NULL WHERE id = ?")

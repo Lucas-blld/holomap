@@ -400,6 +400,24 @@ export class Enricher {
     return out;
   }
 
+  /**
+   * Analyse tardive d'articles laissés aux règles simples lors de collectes précédentes : Claude s'il est
+   * configuré, sinon Groq seulement (le quota de Gemini est réservé aux nouveaux articles). null si non analysé.
+   */
+  async enrichBacklog(items: EnrichInput[]): Promise<(Enriched | null)[]> {
+    const out: (Enriched | null)[] = items.map(() => null);
+    const size = this.client ? this.claudeBatchSize : GROQ_BATCH_SIZE;
+    for (let start = 0; start < items.length; start += size) {
+      const p: Provider | null = this.client ? "claude" : this.groqUsable ? "groq" : null;
+      if (!p) break;
+      if (p === "groq") this.groqBudget--;
+      const batch = items.slice(start, start + size);
+      const res = await this.tryEnrich(p, batch);
+      res?.forEach((r, i) => (out[start + i] = r));
+    }
+    return out;
+  }
+
   private failed<T>(batch: unknown[]): (T | null)[] {
     this.failures++;
     return batch.map(() => null);
