@@ -58,12 +58,16 @@ export class EventList {
   }
 
   /**
-   * Menu des pays : ceux qui ont des événements avec les filtres actuels, du plus actif au moins actif.
-   * Le pays choisi reste dans le menu même sans événement.
+   * Menu des pays : ceux qui ont des événements avec les filtres actuels, par ordre alphabétique
+   * (noms français, accents ignorés : « Égypte » avec les E). Le pays choisi reste dans le menu même sans événement.
    */
   setCountries(counts: Map<string, number>, selected: string | null): void {
-    const list = [...counts.entries()].sort((a, b) => b[1] - a[1] || countryName(a[0]).localeCompare(countryName(b[0]), "fr"));
-    if (selected && !counts.has(selected)) list.unshift([selected, 0]);
+    const entries = [...counts.entries()];
+    if (selected && !counts.has(selected)) entries.push([selected, 0]);
+    const list = entries
+      .map(([c, n]) => [c, n, countryName(c)] as const)
+      .sort((a, b) => a[2].localeCompare(b[2], "fr", { sensitivity: "base" }))
+      .map(([c, n]) => [c, n] as const);
     const total = [...counts.values()].reduce((s, n) => s + n, 0);
     const sig = `${selected}|${list.map(([c, n]) => c + n).join(",")}`;
     this.countryClear.hidden = !selected;
