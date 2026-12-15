@@ -34,6 +34,16 @@ export const config = {
     .filter(Boolean),
   // 3 requêtes de 40 articles par collecte horaire ≈ 72 requêtes par jour, sous le total gratuit des modèles.
   geminiMaxRequestsPerRun: num("GEMINI_MAX_REQUESTS_PER_RUN", 3),
+  // Groq (gratuit, sans carte) : secours de Gemini. Chaque modèle a ses propres limites gratuites.
+  groqKey: str("GROQ_API_KEY"),
+  groqModels: str("GROQ_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean),
+  // Requêtes Groq (8 articles chacune) au plus par collecte.
+  groqMaxRequestsPerRun: num("GROQ_MAX_REQUESTS_PER_RUN", 8),
+  // Requêtes de traduction (100 anciens événements chacune) par collecte, en plus de l'analyse.
+  translateRequestsPerRun: num("TRANSLATE_REQUESTS_PER_RUN", 1),
   youtubeKey: str("YOUTUBE_API_KEY"),
   newsapiKey: str("NEWSAPI_KEY"),
   nominatimUserAgent: str("NOMINATIM_USER_AGENT", "HOLOMAP/1.0 (globe d'actualite personnel, usage local)"),

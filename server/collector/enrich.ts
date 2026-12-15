@@ -31,7 +31,7 @@ export interface Enriched {
   country: string;
   /** Jour où l'événement a eu lieu (AAAA-MM-JJ) s'il est antérieur à la parution ; vide sinon. */
   eventDate: string;
-  /** Vrai si les valeurs viennent d'un modèle (Claude ou Gemini), faux si ce sont les valeurs par défaut. */
+  /** Vrai si les valeurs viennent d'un modèle (Claude, Gemini ou Groq), faux si ce sont les valeurs par défaut. */
   fromClaude: boolean;
 }
 
@@ -43,6 +43,11 @@ export interface EnricherOptions {
   geminiModels: string[];
   /** Requêtes Gemini au plus par collecte (budget du niveau gratuit). */
   geminiMaxRequestsPerRun?: number;
+  /** Groq (gratuit, compatible OpenAI) : secours quand Gemini est saturé ou à court de quota. */
+  groqKey?: string;
+  groqModels?: string[];
+  /** Requêtes Groq au plus par collecte. */
+  groqMaxRequestsPerRun?: number;
 }
 
 // Schéma de sortie structurée. Les bornes (1..5, ISO à 2 lettres) sont revérifiées après coup.
@@ -176,6 +181,46 @@ const GEMINI_SCHEMA = {
   },
   required: ["items"],
 };
+/** Traduction seule (événements enregistrés avant le bouton FR / EN) : sortie courte, gros lots. */
+const TranslateSchema = z.object({
+  items: z.array(z.object({ index: z.number().int(), title_en: z.string(), summary_en: z.string() })),
+});
+type TranslateBatch = z.infer<typeof TranslateSchema>;
+const GEMINI_TRANSLATE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    items: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: { index: { type: "INTEGER" }, title_en: { type: "STRING" }, summary_en: { type: "STRING" } },
+        required: ["index", "title_en", "summary_en"],
+      },
+    },
+  },
+  required: ["items"],
+};
+const TRANSLATE_SYSTEM = `Tu traduis en anglais les titres et résumés d'un fil d'actualité rédigé en français.
+Pour chaque élément, renvoie title_en (80 caractères au plus) et summary_en : une traduction fidèle, naturelle et factuelle,
+sans rien ajouter ni retrancher. Si le texte est déjà en anglais, garde-le tel quel. Renvoie un élément par entrée, avec le même index.`;
+/** Événements par requête de traduction : la sortie est courte, un lot peut être plus gros qu'en analyse. */
+export const TRANSLATE_BATCH_SIZE = 100;
+
+export interface TranslateInput {
+  title: string;
+  summary: string;
+}
+export interface Translation {
+  titleEn: string;
+  summaryEn: string;
+}
+
+/** Résumé générique « Article de X. … » : traduit sans IA. */
+export function genericSummaryEn(summary: string): string | null {
+  const m = /^Article de (.+?)\. Ouvre la source pour lire le détail\.$/.exec(summary.trim());
+  return m ? `Article from ${m[1]}. Open the source for details.` : null;
+}
+
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 /** Écart minimal entre deux appels Gemini : le niveau gratuit limite le nombre de requêtes par minute. */
 const GEMINI_MIN_GAP_MS = 4500;
@@ -184,10 +229,36 @@ const GEMINI_RETRY_PAUSE_MS = 15_000;
 /** Articles par requête Gemini : le niveau gratuit limite les requêtes (20 par jour et par modèle), pas leur taille. */
 const GEMINI_BATCH_SIZE = 40;
 
+/** Groq (niveau gratuit) : limite de jetons par minute et par modèle, donc des lots plus petits. */
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const GROQ_BATCH_SIZE = 8;
+const GROQ_TRANSLATE_BATCH_SIZE = 15;
+const GROQ_MIN_GAP_MS = 2000;
+/** Attente maximale quand tous les modèles Groq ont atteint leur limite par minute. */
+const GROQ_MAX_WAIT_MS = 65_000;
+const ENRICH_SHAPE =
+  `{"items":[{"index":0,"title_fr":"","summary_fr":"","title_en":"","summary_en":"","category":"conflit|politique|economie|catastrophe|technologie|sante",` +
+  `"severity":1,"place":"","country_iso":"","event_date":""}]}`;
+const TRANSLATE_SHAPE = `{"items":[{"index":0,"title_en":"","summary_en":""}]}`;
+
 class ProviderError extends Error {
   constructor(message: string, readonly fatal = false) {
     super(message);
   }
+}
+
+type Provider = "claude" | "gemini" | "groq";
+
+/** « Please try again in 1m2.5s » / « 7m12s » / « 850ms » → millisecondes. */
+export function groqRetryMs(message: string): number | null {
+  const m = /try again in ((?:\d+h)?(?:\d+m(?!s))?(?:[\d.]+s)?(?:[\d.]+ms)?)/i.exec(message);
+  if (!m || !m[1]) return null;
+  let ms = 0;
+  for (const [, n, u] of m[1].matchAll(/([\d.]+)(h|ms|m|s)/g)) {
+    const v = Number(n);
+    ms += u === "h" ? v * 3600_000 : u === "m" ? v * 60_000 : u === "s" ? v * 1000 : v;
+  }
+  return ms > 0 ? Math.ceil(ms) : null;
 }
 
 export class Enricher {
@@ -200,10 +271,20 @@ export class Enricher {
   private geminiDisabled = false;
   /** Modèles Gemini dont le quota quotidien gratuit est épuisé, jusqu'à quand (ms). */
   private exhausted = new Map<string, number>();
+  private groqDisabled = false;
+  private lastGroqCall = 0;
+  private groqUsed = "";
+  /** Modèles Groq épuisés pour la journée, ou au repos jusqu'à la minute suivante (ms). */
+  private groqExhausted = new Map<string, number>();
+  private groqCooling = new Map<string, number>();
+  /** Requêtes Groq encore permises pendant la collecte en cours. */
+  private groqBudget: number;
   calls = 0;
   failures = 0;
   /** Événements laissés aux règles simples à la dernière collecte, faute de quota. */
   skippedForBudget = 0;
+  /** Événements analysés par Groq à la dernière collecte (secours de Gemini). */
+  groqItems = 0;
 
   constructor(
     private readonly opts: EnricherOptions,
@@ -211,11 +292,7 @@ export class Enricher {
     private readonly claudeBatchSize = 20,
   ) {
     this.client = opts.anthropicKey ? new Anthropic({ apiKey: opts.anthropicKey }) : null;
-  }
-
-  /** Gemini gratuit compte les requêtes, pas les articles : des lots plus gros économisent le quota. */
-  private get batchSize(): number {
-    return this.provider === "gemini" ? GEMINI_BATCH_SIZE : this.claudeBatchSize;
+    this.groqBudget = opts.groqMaxRequestsPerRun ?? 8;
   }
 
   /** Modèles Gemini encore utilisables aujourd'hui. */
@@ -224,10 +301,25 @@ export class Enricher {
     return this.opts.geminiModels.filter((m) => (this.exhausted.get(m) ?? 0) <= now);
   }
 
-  /** Fournisseur utilisé : Claude s'il a une clé, sinon Gemini, sinon aucun (règles simples). */
-  get provider(): "claude" | "gemini" | null {
+  private availableGroqModels(): string[] {
+    const now = Date.now();
+    return (this.opts.groqModels ?? []).filter((m) => (this.groqExhausted.get(m) ?? 0) <= now);
+  }
+
+  private get geminiUsable(): boolean {
+    return !!this.opts.geminiKey && !this.geminiDisabled && this.availableGeminiModels().length > 0;
+  }
+
+  /** Groq sert de secours à Gemini, dans la limite de son budget par collecte. */
+  private get groqUsable(): boolean {
+    return !!this.opts.groqKey && !this.groqDisabled && this.groqBudget > 0 && this.availableGroqModels().length > 0;
+  }
+
+  /** Fournisseur principal : Claude s'il a une clé, sinon Gemini, sinon Groq, sinon aucun (règles simples). */
+  get provider(): Provider | null {
     if (this.client) return "claude";
     if (this.opts.geminiKey && !this.geminiDisabled) return "gemini";
+    if (this.opts.groqKey && !this.groqDisabled) return "groq";
     return null;
   }
 
@@ -236,37 +328,85 @@ export class Enricher {
   }
 
   get label(): string {
-    return this.provider === "claude" ? `Claude (${this.opts.claudeModel})` : `Gemini (${this.geminiUsed || this.opts.geminiModels[0]})`;
+    if (this.provider === "claude") return `Claude (${this.opts.claudeModel})`;
+    const groq = `Groq (${this.groqUsed || this.opts.groqModels?.[0] || "?"})`;
+    if (this.provider === "groq") return groq;
+    const gemini = `Gemini (${this.geminiUsed || this.opts.geminiModels[0]})`;
+    return this.groqItems ? `${gemini} + ${groq}` : gemini;
   }
 
   /**
    * Enrichit une liste d'articles par lots (un appel par lot). Ne perd jamais un article.
    * Les articles doivent arriver par ordre de priorité : avec Gemini gratuit, seuls les
-   * `maxBatches` premiers lots sont envoyés ; le reste garde les règles simples.
+   * `maxBatches` premiers lots sont envoyés ; Groq (s'il est configuré) prend la suite,
+   * dans la limite de son budget ; le reste garde les règles simples.
    */
   async enrichAll(items: EnrichInput[], maxBatches = Infinity): Promise<Enriched[]> {
     const out: Enriched[] = items.map(defaultEnrichment);
     this.skippedForBudget = 0;
+    this.groqItems = 0;
+    this.groqBudget = this.opts.groqMaxRequestsPerRun ?? 8;
     if (!this.enabled) return out;
-    const limit = this.provider === "gemini" ? Math.min(maxBatches, this.opts.geminiMaxRequestsPerRun ?? Infinity) : maxBatches;
-    let sent = 0;
-    for (let start = 0; start < items.length; start += this.batchSize) {
-      if (!this.enabled) break; // clé refusée en cours de route
-      if (sent >= limit || (this.provider === "gemini" && this.availableGeminiModels().length === 0)) {
-        this.skippedForBudget = items.length - start;
-        break;
-      }
-      sent++;
-      const batch = items.slice(start, start + this.batchSize);
-      const res = await this.enrichBatch(batch);
+    const fill = (start: number, res: (Enriched | null)[]): void =>
       res.forEach((r, i) => {
         if (r) out[start + i] = r;
       });
+    if (this.client) {
+      for (let start = 0; start < items.length; start += this.claudeBatchSize) {
+        if (start / this.claudeBatchSize >= maxBatches) {
+          this.skippedForBudget = items.length - start;
+          break;
+        }
+        const batch = items.slice(start, start + this.claudeBatchSize);
+        fill(start, (await this.tryEnrich("claude", batch)) ?? this.failed(batch));
+      }
+      return out;
+    }
+    const geminiLimit = Math.min(maxBatches, this.opts.geminiMaxRequestsPerRun ?? Infinity);
+    let geminiSent = 0;
+    let geminiDown = false; // Gemini en panne pendant cette collecte : Groq prend le relais.
+    let start = 0;
+    while (start < items.length) {
+      if (!geminiDown && geminiSent < geminiLimit && this.geminiUsable) {
+        geminiSent++;
+        const batch = items.slice(start, start + GEMINI_BATCH_SIZE);
+        const res = await this.tryEnrich("gemini", batch);
+        if (res) {
+          fill(start, res);
+          start += batch.length;
+          continue;
+        }
+        geminiDown = true;
+        if (!this.groqUsable) {
+          this.failures++;
+          start += batch.length; // lot laissé aux règles simples
+        }
+        continue; // le même lot repart vers Groq
+      }
+      if (this.groqUsable) {
+        this.groqBudget--;
+        const batch = items.slice(start, start + GROQ_BATCH_SIZE);
+        const res = await this.tryEnrich("groq", batch);
+        if (res) {
+          fill(start, res);
+          this.groqItems += res.filter(Boolean).length;
+        } else this.failures++;
+        start += batch.length;
+        continue;
+      }
+      this.skippedForBudget = items.length - start;
+      break;
     }
     return out;
   }
 
-  private async enrichBatch(batch: EnrichInput[]): Promise<(Enriched | null)[]> {
+  private failed<T>(batch: unknown[]): (T | null)[] {
+    this.failures++;
+    return batch.map(() => null);
+  }
+
+  /** Un lot vers un fournisseur ; null en cas d'échec (journalisé). */
+  private async tryEnrich(p: Provider, batch: EnrichInput[]): Promise<(Enriched | null)[] | null> {
     const lines = batch.map((a, i) => {
       const parts = [`[${i}] Source : ${a.sourceName}`, `Titre : ${a.title}`];
       if (a.publishedAt) parts.push(`Parution : ${frenchDay(a.publishedAt)}`);
@@ -275,46 +415,197 @@ export class Enricher {
       return parts.join("\n");
     });
     const user = `Articles :\n\n${lines.join("\n\n")}`;
-    const tag = this.provider === "claude" ? "[claude]" : "[gemini]";
+    const parsed = await this.attempt(p, () =>
+      this.ask(p, user, SYSTEM, GEMINI_SCHEMA, BatchSchema, ENRICH_SHAPE, 4000),
+    );
+    if (!parsed) return null;
+    const result: (Enriched | null)[] = batch.map(() => null);
+    for (const it of parsed.items) {
+      if (it.index < 0 || it.index >= batch.length) continue;
+      const sev = Math.min(5, Math.max(1, Math.round(it.severity))) as Severity;
+      const iso = /^[A-Za-z]{2}$/.test(it.country_iso.trim()) ? it.country_iso.trim().toUpperCase() : "";
+      const src = batch[it.index]!;
+      result[it.index] = {
+        eventDate: validEventDate(it.event_date, src.publishedAt),
+        titleFr: it.title_fr.trim().slice(0, 140) || src.title,
+        summaryFr: it.summary_fr.trim() || defaultEnrichment(src).summaryFr,
+        titleEn: it.title_en.trim().slice(0, 140) || src.title,
+        summaryEn: it.summary_en.trim() || defaultEnrichment(src).summaryEn,
+        category: it.category,
+        severity: sev,
+        place: it.place.trim(),
+        country: iso,
+        fromClaude: true,
+      };
+    }
+    return result;
+  }
+
+  /**
+   * Traduit en anglais des titres et résumés déjà rédigés en français : `maxRequests` requêtes
+   * Gemini (ou Claude) au plus, puis Groq en secours. null pour les éléments non traduits (quota, échec).
+   */
+  async translateAll(items: TranslateInput[], maxRequests: number): Promise<(Translation | null)[]> {
+    const out: (Translation | null)[] = items.map(() => null);
+    if (!this.enabled) return out;
+    let sent = 0;
+    // Groq ne traduit que si Gemini (ou Claude) est absent ou en panne : son quota du jour sert d'abord à l'analyse.
+    let groqSent = 0;
+    const groqMax = maxRequests * 3;
+    let primaryDown = false;
+    let start = 0;
+    while (start < items.length) {
+      const primary: Provider | null = this.client ? "claude" : this.geminiUsable ? "gemini" : null;
+      let p: Provider;
+      if (primary && !primaryDown) {
+        if (sent >= maxRequests) break;
+        p = primary;
+        sent++;
+      } else if (this.groqUsable && groqSent < groqMax) {
+        p = "groq";
+        groqSent++;
+        this.groqBudget--;
+      } else break;
+      const size = p === "groq" ? GROQ_TRANSLATE_BATCH_SIZE : TRANSLATE_BATCH_SIZE;
+      const batch = items.slice(start, start + size);
+      const user =
+        "Éléments :\n\n" + batch.map((a, i) => `[${i}] Titre : ${a.title}\nRésumé : ${a.summary.slice(0, 600)}`).join("\n\n");
+      const parsed = await this.attempt(p, () =>
+        this.ask(p, user, TRANSLATE_SYSTEM, GEMINI_TRANSLATE_SCHEMA, TranslateSchema, TRANSLATE_SHAPE, 3000),
+      );
+      if (!parsed) {
+        if (p !== "groq") {
+          primaryDown = true;
+          continue; // le même lot repart vers Groq s'il est configuré
+        }
+      } else {
+        for (const it of parsed.items) {
+          if (it.index < 0 || it.index >= batch.length) continue;
+          const titleEn = it.title_en.trim().slice(0, 140);
+          const summaryEn = it.summary_en.trim();
+          if (titleEn && summaryEn) out[start + it.index] = { titleEn, summaryEn };
+        }
+      }
+      start += batch.length;
+    }
+    return out;
+  }
+
+  /** Appelle `fn` et journalise l'échec ; null si le fournisseur n'a pas répondu correctement. */
+  private async attempt<T>(p: Provider, fn: () => Promise<T>): Promise<T | null> {
     this.calls++;
     try {
-      const parsed = this.provider === "claude" ? await this.askClaude(user) : await this.askGemini(user);
-      const result: (Enriched | null)[] = batch.map(() => null);
-      for (const it of parsed.items) {
-        if (it.index < 0 || it.index >= batch.length) continue;
-        const sev = Math.min(5, Math.max(1, Math.round(it.severity))) as Severity;
-        const iso = /^[A-Za-z]{2}$/.test(it.country_iso.trim()) ? it.country_iso.trim().toUpperCase() : "";
-        const src = batch[it.index]!;
-        result[it.index] = {
-          eventDate: validEventDate(it.event_date, src.publishedAt),
-          titleFr: it.title_fr.trim().slice(0, 140) || batch[it.index]!.title,
-          summaryFr: it.summary_fr.trim() || defaultEnrichment(batch[it.index]!).summaryFr,
-          titleEn: it.title_en.trim().slice(0, 140) || batch[it.index]!.title,
-          summaryEn: it.summary_en.trim() || defaultEnrichment(batch[it.index]!).summaryEn,
-          category: it.category,
-          severity: sev,
-          place: it.place.trim(),
-          country: iso,
-          fromClaude: true,
-        };
-      }
-      return result;
+      return await fn();
     } catch (err) {
-      this.failures++;
       if (err instanceof Anthropic.AuthenticationError) this.log.error("[claude] clé ANTHROPIC_API_KEY refusée");
       else if (err instanceof Anthropic.RateLimitError) this.log.warn("[claude] limite de débit atteinte");
       else if (err instanceof Anthropic.APIError) this.log.warn(`[claude] erreur API ${err.status} : ${err.message}`);
-      else this.log.warn(`${tag} échec du lot : ${err instanceof Error ? err.message : String(err)}`);
-      return batch.map(() => null);
+      else this.log.warn(`[${p}] échec du lot : ${err instanceof Error ? err.message : String(err)}`);
+      return null;
     }
   }
 
-  private async askClaude(user: string): Promise<Batch> {
+  private ask<T extends z.ZodTypeAny>(
+    p: Provider, user: string, system: string, geminiSchema: object, schema: T, shape: string, groqMaxTokens: number,
+  ): Promise<z.infer<T>> {
+    if (p === "claude") return this.askClaude(user, system, schema);
+    if (p === "gemini") return this.askGemini(user, system, geminiSchema, schema);
+    return this.askGroq(user, `${system}\n\nRéponds uniquement par un objet JSON de cette forme :\n${shape}`, schema, groqMaxTokens);
+  }
+
+  /**
+   * Appel Groq (API compatible OpenAI) en mode JSON, réponse validée par zod. Les modèles sont essayés
+   * dans l'ordre ; un modèle à sa limite par minute est mis au repos, un modèle à sa limite du jour est écarté.
+   */
+  private async askGroq<T extends z.ZodTypeAny>(user: string, system: string, schema: T, maxTokens: number): Promise<z.infer<T>> {
+    const problems: string[] = [];
+    for (let round = 0; round < 2; round++) {
+      if (round === 1) {
+        // Tous les modèles au repos : on attend le premier qui se libère, une seule fois.
+        const now = Date.now();
+        const next = Math.min(...this.availableGroqModels().map((m) => this.groqCooling.get(m) ?? now));
+        const wait = next - now;
+        if (!Number.isFinite(wait) || wait > GROQ_MAX_WAIT_MS) break;
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      }
+      for (const model of this.availableGroqModels()) {
+        if ((this.groqCooling.get(model) ?? 0) > Date.now()) continue;
+        const wait = this.lastGroqCall + GROQ_MIN_GAP_MS - Date.now();
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+        this.lastGroqCall = Date.now();
+        const res = await fetch(GROQ_URL, {
+          method: "POST",
+          headers: { authorization: `Bearer ${this.opts.groqKey}`, "content-type": "application/json" },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: "system", content: system },
+              { role: "user", content: user },
+            ],
+            response_format: { type: "json_object" },
+            temperature: 0.2,
+            max_completion_tokens: maxTokens,
+            ...(model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+          }),
+          signal: AbortSignal.timeout(120_000),
+        }).catch((err: unknown) => {
+          problems.push(`${model} ${err instanceof Error ? err.name : "réseau"}`);
+          return null;
+        });
+        if (!res) continue;
+        const json = (await res.json().catch(() => null)) as GroqResponse | null;
+        const msg = json?.error?.message ?? `HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403) {
+          this.groqDisabled = true;
+          this.log.error(`[groq] clé GROQ_API_KEY refusée (${res.status}) : Groq coupé jusqu'au redémarrage`);
+          throw new ProviderError(msg, true);
+        }
+        if (res.status === 429) {
+          const retry = groqRetryMs(msg) ?? Number(res.headers.get("retry-after") ?? 60) * 1000;
+          if (/per day|\(TPD\)|\(RPD\)/i.test(msg)) {
+            this.groqExhausted.set(model, Date.now() + Math.max(retry, 60_000));
+            this.log.warn(`[groq] limite du jour atteinte pour ${model}, de retour dans ${Math.round(retry / 60_000)} min`);
+            problems.push(`${model} quota du jour`);
+          } else {
+            this.groqCooling.set(model, Date.now() + retry);
+            problems.push(`${model} 429`);
+          }
+          continue;
+        }
+        if (!res.ok || !json) {
+          // 413 (lot trop gros pour ce modèle), 400 json_validate_failed, 404 (modèle retiré), 5xx : modèle suivant.
+          problems.push(`${model} ${res.status}`);
+          continue;
+        }
+        const text = json.choices?.[0]?.message?.content ?? "";
+        let data: unknown;
+        try {
+          data = JSON.parse(text);
+        } catch {
+          problems.push(`${model} JSON illisible`);
+          continue;
+        }
+        const parsed = schema.safeParse(data);
+        if (!parsed.success) {
+          problems.push(`${model} JSON non conforme`);
+          continue;
+        }
+        if (this.groqUsed !== model) {
+          this.groqUsed = model;
+          this.log.info(`[groq] modèle utilisé : ${model}`);
+        }
+        return parsed.data;
+      }
+    }
+    throw new ProviderError(`tous les modèles Groq indisponibles (${problems.join(", ") || "limites atteintes"})`);
+  }
+
+  private async askClaude<T extends z.ZodTypeAny>(user: string, system: string, schema: T): Promise<z.infer<T>> {
     const response = await this.client!.messages.parse({
       model: this.opts.claudeModel,
       max_tokens: 16000,
-      output_config: { effort: "low", format: zodOutputFormat(BatchSchema) },
-      system: SYSTEM,
+      output_config: { effort: "low", format: zodOutputFormat(schema) },
+      system,
       messages: [{ role: "user", content: user }],
     });
     if (response.stop_reason === "refusal") {
@@ -325,11 +616,11 @@ export class Enricher {
   }
 
   /** Appel REST Gemini avec sortie JSON imposée ; modèle suivant si le précédent est saturé (429/503). */
-  private async askGemini(user: string): Promise<Batch> {
+  private async askGemini<T extends z.ZodTypeAny>(user: string, system: string, geminiSchema: object, schema: T): Promise<z.infer<T>> {
     const body = JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { responseMimeType: "application/json", responseSchema: GEMINI_SCHEMA, temperature: 0.2, maxOutputTokens: 32768 },
+      generationConfig: { responseMimeType: "application/json", responseSchema: geminiSchema, temperature: 0.2, maxOutputTokens: 32768 },
     });
     const problems: string[] = [];
     // Le dernier modèle qui a répondu passe en tête : on évite de buter à chaque lot sur un modèle saturé.
@@ -379,7 +670,7 @@ export class Enricher {
       const cand = json.candidates?.[0];
       const text = cand?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
       if (!text) throw new ProviderError(`réponse vide (${cand?.finishReason ?? json.promptFeedback?.blockReason ?? "inconnu"})`);
-      const parsed = BatchSchema.safeParse(JSON.parse(text));
+      const parsed = schema.safeParse(JSON.parse(text));
       if (!parsed.success) throw new ProviderError(`JSON non conforme : ${parsed.error.issues[0]?.message ?? ""}`);
       this.geminiSticky = model;
       if (this.geminiUsed !== (json.modelVersion ?? model)) {
@@ -390,6 +681,11 @@ export class Enricher {
     }
     throw new ProviderError(`tous les modèles indisponibles (${problems.join(", ")})`);
   }
+}
+
+interface GroqResponse {
+  choices?: { message?: { content?: string } }[];
+  error?: { message?: string };
 }
 
 interface GeminiResponse {

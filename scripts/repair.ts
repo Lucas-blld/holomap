@@ -70,6 +70,9 @@ const enricher = new Enricher(
     geminiModels: config.geminiModels,
     // Réparation ponctuelle : quelques requêtes de plus qu'une collecte, sans vider le quota du jour.
     geminiMaxRequestsPerRun: Number(process.env.REPAIR_MAX_REQUESTS ?? 6),
+    groqKey: config.groqKey,
+    groqModels: config.groqModels,
+    groqMaxRequestsPerRun: config.groqMaxRequestsPerRun,
   },
   log,
 );

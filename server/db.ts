@@ -291,6 +291,22 @@ export class Repo {
       .run(video ? JSON.stringify(video) : null, new Date().toISOString(), eventId);
   }
 
+  /** Événements sans version anglaise (enregistrés avant le bouton FR / EN), les plus récents d'abord. */
+  untranslated(sinceIso: string, limit: number): { id: string; title: string; summary: string }[] {
+    return this.db
+      .prepare(
+        `SELECT id, title, summary FROM events
+         WHERE title_en = '' AND demo = 0 AND occurred_at >= ? ORDER BY occurred_at DESC LIMIT ?`,
+      )
+      .all(sinceIso, limit) as { id: string; title: string; summary: string }[];
+  }
+
+  setTranslation(eventId: string, titleEn: string, summaryEn: string): void {
+    this.db
+      .prepare("UPDATE events SET title_en = ?, summary_en = ?, updated_at = ?, broadcast_at = NULL WHERE id = ?")
+      .run(titleEn, summaryEn, new Date().toISOString(), eventId);
+  }
+
   /** Événements récents encore sans vidéo, avec les titres de toutes leurs sources (pour l'association). */
   eventsWithoutVideo(sinceIso: string, limit = 400): VideoCandidate[] {
     const rows = this.db

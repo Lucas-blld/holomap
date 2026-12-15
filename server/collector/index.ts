@@ -5,7 +5,7 @@ import { NOTIFY_THRESHOLD } from "../../shared/types";
 import type { Logger, NewsSource, RawArticle } from "./types";
 import { buildSources } from "./sources";
 import { clusterArticles, DEDUPE_LONG_WINDOW_MS, findExisting, type DedupeItem } from "./dedupe";
-import { Enricher, eventTime, resolvePlace, type EnrichInput, type Enriched } from "./enrich";
+import { Enricher, eventTime, genericSummaryEn, resolvePlace, TRANSLATE_BATCH_SIZE, type EnrichInput, type Enriched } from "./enrich";
 import { Geocoder, findPlaceInText } from "./geocode";
 import { defaultSeverity, fold } from "./severity";
 import { type Focus, inFocus, loadFocus, mentionsFocus } from "../focus";
@@ -26,6 +26,9 @@ const MAX_AGE_MS = 48 * 3600_000;
 // vidéos d'une chaîne, 1 seule. Par collecte horaire : ~25 unités de lecture + 3 recherches = ~325,
 // soit ~7 800 par jour, avec de la marge pour les collectes lancées à la main.
 const MAX_VIDEO_SEARCHES_PER_RUN = 3;
+// Traduction anglaise des événements enregistrés avant le bouton FR / EN : une requête de 100 par collecte,
+// en plus du budget d'analyse, jusqu'à épuisement du stock (événements de la semaine affichée).
+const TRANSLATE_WINDOW_MS = 8 * 24 * 3600_000;
 const PRIORITY_MIN_COVERAGE = 0.4;
 
 export class Collector {
@@ -51,6 +54,9 @@ export class Collector {
         geminiKey: config.geminiKey,
         geminiModels: config.geminiModels,
         geminiMaxRequestsPerRun: config.geminiMaxRequestsPerRun,
+        groqKey: config.groqKey,
+        groqModels: config.groqModels,
+        groqMaxRequestsPerRun: config.groqMaxRequestsPerRun,
       },
       log,
     );
@@ -219,6 +225,9 @@ export class Collector {
       }
       if (this.videos.youtubeEnabled) await this.attachVideos(now);
 
+      // 7. Version anglaise des événements qui n'en ont pas encore.
+      await this.translateBacklog(now);
+
       if (!this.enricher.enabled) this.log.info("[collect] aucune IA configurée (Claude ou Gemini) : titres et gravités par défaut");
       else {
         const failed = this.enricher.failures - claudeFailuresBefore;
@@ -243,6 +252,23 @@ export class Collector {
         `${eventsCreated} événements créés, ${eventsUpdated} mis à jour, ${errors.length} erreur(s)`,
     );
     return result;
+  }
+
+  /** Traduit en anglais quelques événements anciens à chaque collecte (budget : config.translateRequestsPerRun). */
+  private async translateBacklog(now: number): Promise<void> {
+    const max = this.config.translateRequestsPerRun;
+    if (!this.enricher.enabled || max <= 0) return;
+    const rows = this.repo.untranslated(new Date(now - TRANSLATE_WINDOW_MS).toISOString(), max * TRANSLATE_BATCH_SIZE);
+    if (!rows.length) return;
+    const res = await this.enricher.translateAll(rows.map((r) => ({ title: r.title, summary: r.summary })), max);
+    let done = 0;
+    rows.forEach((r, i) => {
+      const t = res[i];
+      if (!t) return;
+      this.repo.setTranslation(r.id, t.titleEn, genericSummaryEn(r.summary) ?? t.summaryEn);
+      done++;
+    });
+    this.log.info(`[collect] traduction anglaise : ${done}/${rows.length} ancien(s) événement(s) traduit(s)`);
   }
 
   /**
