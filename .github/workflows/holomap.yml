@@ -5,7 +5,8 @@ name: HOLOMAP — collecte horaire et site
 on:
   schedule:
     # À HH:17 : loin de l'heure pile, où GitHub retarde ou saute des exécutions planifiées.
-    # Ne jamais mettre [skip ci] dans un commit qui modifie ce fichier : la planification ne serait pas enregistrée.
+    # Ne jamais écrire [skip ci] (même au milieu d'une phrase) dans le message d'un commit qui modifie
+    # ce fichier : GitHub ignore alors le commit, et la planification n'est pas enregistrée.
     - cron: "17 * * * *"
   workflow_dispatch: # bouton « Run workflow » pour lancer une collecte à la main
     inputs:
