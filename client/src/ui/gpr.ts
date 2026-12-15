@@ -39,7 +39,7 @@ export function gprLevel(v: number): { label: string; color: string } {
   if (v < 120) return { label: tr("Normal", "Normal"), color: "var(--cyan)" };
   if (v < 180) return { label: tr("Élevé", "High"), color: "var(--yellow)" };
   if (v < 300) return { label: tr("Très élevé", "Very high"), color: "var(--orange)" };
-  return { label: tr("Extrême", "Extreme"), color: "var(--magenta)" };
+  return { label: tr("Extrême", "Extreme"), color: "var(--red)" };
 }
 
 /** Position d'un pays par rapport à sa propre moyenne. */
@@ -49,7 +49,7 @@ export function countryLevel(c: GprCountry): { label: string; color: string; rat
   if (ratio < 1.25) return { label: tr("dans sa moyenne", "around its average"), color: "var(--cyan)", ratio };
   if (ratio < 2) return { label: tr("au-dessus de sa moyenne", "above its average"), color: "var(--yellow)", ratio };
   if (ratio < 4) return { label: tr("très au-dessus de sa moyenne", "well above its average"), color: "var(--orange)", ratio };
-  return { label: tr("exceptionnellement haut", "exceptionally high"), color: "var(--magenta)", ratio };
+  return { label: tr("exceptionnellement haut", "exceptionally high"), color: "var(--red)", ratio };
 }
 
 /** Courbe SVG simple ; « base » trace une ligne de référence pointillée (la moyenne). */
@@ -113,7 +113,7 @@ export function deathsColor(d: number): string {
   if (d < 25) return "var(--cyan)";
   if (d < 100) return "var(--yellow)";
   if (d < 1000) return "var(--orange)";
-  return "var(--magenta)";
+  return "var(--red)";
 }
 
 /** Tendance du dernier mois par rapport à la moyenne des mois précédents. */

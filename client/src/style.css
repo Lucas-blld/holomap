@@ -1,9 +1,9 @@
 :root {
   --cyan: #00e5ff;
   --electric: #2f7bff;
-  --magenta: #ff2bd6;
-  --yellow: #ffe14d;
-  --orange: #ff8a1f;
+  --red: #ff1f1f;
+  --yellow: #ffe500;
+  --orange: #f7931e;
   --text: #d9f8ff;
   --text-dim: #9cc7d6;
   --glass: rgba(2, 14, 28, 0.82);
@@ -87,10 +87,10 @@ a { color: var(--cyan); }
   color: #001018; background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 12px rgba(0, 229, 255, 0.5);
 }
 .segmented { padding-left: 12px; border-left: 1px solid var(--line-soft); }
-/* Région suivie : couleur d'accent magenta, pour la distinguer des catégories. */
-.focus-chip { color: #ff8be9; border-color: rgba(255, 43, 214, 0.55); }
-.focus-chip:hover { color: #ffd0f6; border-color: #ff2bd6; }
-.focus-chip[aria-pressed="true"] { color: #1a0014; background: #ff2bd6; border-color: #ff2bd6; box-shadow: 0 0 14px rgba(255, 43, 214, 0.55); }
+/* Région suivie : couleur d'accent rouge, pour la distinguer des catégories. */
+.focus-chip { color: #ff8a80; border-color: rgba(255, 31, 31, 0.55); }
+.focus-chip:hover { color: #ffd0cc; border-color: #ff1f1f; }
+.focus-chip[aria-pressed="true"] { color: #1a0000; background: #ff1f1f; border-color: #ff1f1f; box-shadow: 0 0 14px rgba(255, 31, 31, 0.55); }
 
 /* ---------------------------------------------------------------- barre d'outils */
 .toolbar {
@@ -107,7 +107,7 @@ a { color: var(--cyan); }
 }
 .hbtn:hover { border-color: var(--cyan); background: rgba(0, 40, 60, 0.85); }
 .hbtn[aria-pressed="true"] { border-color: var(--cyan); box-shadow: inset 0 0 12px rgba(0, 229, 255, 0.35); color: var(--cyan); }
-.hbtn.accent { border-color: var(--magenta); color: #ffd0f5; }
+.hbtn.accent { border-color: var(--red); color: #ffd0cc; }
 .hbtn .ico { font-size: 16px; color: var(--cyan); width: 16px; text-align: center; }
 .hbtn .ico-svg { width: 18px; height: 18px; color: var(--cyan); }
 .hbtn.icon-only { width: 38px; padding: 0; justify-content: center; }
@@ -118,8 +118,8 @@ a { color: var(--cyan); }
 .toolbar .sep { width: 1px; height: 24px; background: var(--line-soft); margin: 0 4px; }
 .badge {
   position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
-  background: var(--magenta); color: #fff; font-size: 11px; line-height: 16px; text-align: center;
-  box-shadow: 0 0 8px var(--magenta);
+  background: var(--red); color: #fff; font-size: 11px; line-height: 16px; text-align: center;
+  box-shadow: 0 0 8px var(--red);
 }
 
 /* ---------------------------------------------------------------- légende */
@@ -158,7 +158,7 @@ a { color: var(--cyan); }
   background: var(--sev); transform-origin: left; animation: toast-timer var(--life, 8s) linear forwards;
 }
 @keyframes toast-timer { to { transform: scaleX(0); } }
-.toast-head { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; font-family: var(--font-tech); font-size: 10.5px; letter-spacing: 0.18em; color: var(--sev); }
+.toast-head { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; font-family: var(--font-tech); font-size: 10.5px; letter-spacing: 0.18em; color: color-mix(in srgb, var(--sev) 70%, white); }
 .toast-title { font-size: 17px; font-weight: 600; line-height: 1.2; color: #fff; }
 .toast-meta { grid-column: 1; font-size: 14px; color: var(--text-dim); }
 .toast-actions { grid-column: 2; grid-row: 2 / span 2; display: flex; gap: 6px; }
@@ -200,7 +200,7 @@ a { color: var(--cyan); }
   font-family: var(--font-tech); font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase;
   padding: 3px 8px; border: 1px solid var(--line); color: var(--cyan);
 }
-.tag.sev { border-color: var(--sev); color: var(--sev); box-shadow: inset 0 0 10px color-mix(in srgb, var(--sev) 25%, transparent); }
+.tag.sev { border-color: var(--sev); color: color-mix(in srgb, var(--sev) 70%, white); box-shadow: inset 0 0 10px color-mix(in srgb, var(--sev) 25%, transparent); }
 .panel h2 { font-size: 24px; line-height: 1.2; font-weight: 700; margin: 14px 0 12px; color: #fff; }
 .panel-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 0 0 16px; }
 .panel-meta div:first-child { grid-column: 1 / -1; }

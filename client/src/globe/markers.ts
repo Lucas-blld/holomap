@@ -7,10 +7,13 @@ import { CountryLayer } from "./countries";
 export const SEVERITY_COLORS: Record<Severity, string> = {
   1: "#00e5ff",
   2: "#00e5ff",
-  3: "#ffe14d",
-  4: "#ff8a1f",
-  5: "#ff2bd6",
+  3: "#ffe500",
+  4: "#f7931e",
+  5: "#b31b0c",
 };
+
+/** Contour des pays qui n'ont que des événements « Information ». */
+const INFO_OUTLINE = "#3f6478";
 
 export interface MarkerItem {
   event: NewsEvent;
@@ -88,7 +91,9 @@ export class MarkerLayer {
     const lit = new Map<number, { color: THREE.Color; intensity: number; pulse: boolean }>();
     for (const [k, b] of best) {
       const intensity = b.sel ? 1 : Math.min(1, (0.35 + b.sev * 0.12) * (0.4 + 0.6 * b.alpha));
-      lit.set(k, { color: new THREE.Color(SEVERITY_COLORS[b.sev]), intensity, pulse: b.sev >= 4 || b.sel });
+      // Pays « Information » : contour bleu ardoise discret ; seuls jaune, orange et rouge ressortent.
+      const color = new THREE.Color(b.sev >= 3 || b.sel ? SEVERITY_COLORS[b.sev] : INFO_OUTLINE);
+      lit.set(k, { color, intensity, pulse: b.sev >= 4 || b.sel });
     }
     this.countries.set(lit);
   }

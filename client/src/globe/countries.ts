@@ -119,12 +119,13 @@ export class CountryLayer {
           if (k < 0.01) discard;
           float pulse = vState.a > 0.0 ? mix(1.0, 0.75 + 0.25 * sin(uTime * 2.4), uPulse) : 1.0;
           float front = smoothstep(-0.1, 0.25, vFacing);
-          gl_FragColor = vec4(vState.rgb * 1.6, k * pulse * mix(0.05, 1.0, front));
+          // Couleur de gravité telle quelle, en mélange normal (pas additif) : le rouge sombre reste rouge sur le fond bleu.
+          gl_FragColor = vec4(vState.rgb, min(1.0, k * 1.6) * pulse * mix(0.05, 1.0, front));
         }
       `,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
     });
   }
 }

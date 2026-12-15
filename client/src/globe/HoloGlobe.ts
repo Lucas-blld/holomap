@@ -123,7 +123,7 @@ export class HoloGlobe {
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.isMobile ? 0 : 4 });
     this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.75, 0.4, 0.22);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.3, 0.4, 0.22);
     this.composer.addPass(this.bloom);
     this.holoPass = new ShaderPass(HoloPassShader);
     this.composer.addPass(this.holoPass);
@@ -139,19 +139,22 @@ export class HoloGlobe {
   private buildWorld(): void {
     const cyan = new THREE.Color("#00e5ff");
     const electric = new THREE.Color("#2f7bff");
+    // Côtes et frontières sombres et mates (ardoise) : le fluo rendait la carte illisible sur le bleu.
+    const coastColor = new THREE.Color("#3a5566");
+    const borderColor = new THREE.Color("#2a3d4a");
 
     const core = new THREE.Mesh(buildCoreSphere(), coreMaterial());
     core.renderOrder = 0;
     this.root.add(core);
 
-    const grid = new THREE.LineSegments(buildGraticule(15), holoLineMaterial(electric, 0.16));
+    const grid = new THREE.LineSegments(buildGraticule(15), holoLineMaterial(electric, 0.05));
     grid.renderOrder = 1;
     grid.frustumCulled = false;
     this.root.add(grid);
 
     const { borders, coasts } = buildBorders();
-    const coastLines = new THREE.LineSegments(coasts, holoLineMaterial(cyan, 0.55));
-    const borderLines = new THREE.LineSegments(borders, holoLineMaterial(cyan, 0.3));
+    const coastLines = new THREE.LineSegments(coasts, holoLineMaterial(coastColor, 0.8));
+    const borderLines = new THREE.LineSegments(borders, holoLineMaterial(borderColor, 0.7));
     coastLines.frustumCulled = borderLines.frustumCulled = false;
     coastLines.renderOrder = borderLines.renderOrder = 2;
     this.root.add(coastLines, borderLines);
