@@ -59,7 +59,7 @@ write("health", repo.health(collector.sources.filter((s) => s.enabled()).map((s)
 const f = loadFocus(config.configDir);
 write("gpr", loadGpr(repo));
 write("ucdp", loadUcdp(repo));
-write("focus", f ? ({ name: f.name, bbox: f.bbox, view: f.view } satisfies FocusRegion) : null);
+write("focus", f ? ({ name: f.name, nameEn: f.nameEn, bbox: f.bbox, view: f.view } satisfies FocusRegion) : null);
 log.info(`${events.length} événement(s) exporté(s)`);
 
 // Base sauvegardée entre deux exécutions : tout doit être dans le fichier principal, pas dans le journal WAL.

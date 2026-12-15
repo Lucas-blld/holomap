@@ -1,5 +1,6 @@
 import type { NewsEvent } from "../../../shared/types";
 import { $, clock, el, placeLabel, relative, sevColor } from "../format";
+import { evTitle } from "../i18n";
 
 const MAX = 50;
 
@@ -37,7 +38,8 @@ export class AlertLog {
     }
   }
 
-  private render(): void {
+  /** Redessine (changement de langue). */
+  render(): void {
     const badge = $("log-badge");
     badge.hidden = this.unread === 0;
     badge.textContent = String(this.unread);
@@ -47,7 +49,7 @@ export class AlertLog {
         const li = el("li");
         const b = el("button");
         b.style.setProperty("--sev", sevColor(ev));
-        b.append(el("span", "t", ev.title), el("span", "m", `${placeLabel(ev)} · ${clock(ev.occurredAt)} · ${relative(ev.occurredAt)}`));
+        b.append(el("span", "t", evTitle(ev)), el("span", "m", `${placeLabel(ev)} · ${clock(ev.occurredAt)} · ${relative(ev.occurredAt)}`));
         b.addEventListener("click", () => this.onPick(ev));
         li.append(b);
         return li;

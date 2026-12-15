@@ -194,6 +194,8 @@ export class Collector {
         const id = this.repo.insertEvent({
           title: e.titleFr,
           summary: e.summaryFr,
+          titleEn: e.titleEn,
+          summaryEn: e.summaryEn,
           category: e.category,
           severity: e.severity,
           lat,

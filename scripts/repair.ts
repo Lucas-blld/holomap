@@ -90,7 +90,7 @@ if (!enricher.enabled) {
   console.log(`2. enrichissement de ${inputs.length} événement(s) par ${enricher.label}…`);
   const out = await enricher.enrichAll(inputs);
   const upd = db.prepare(
-    `UPDATE events SET title = ?, summary = ?, category = ?, severity = ?, occurred_at = ?, lat = ?, lon = ?, place = ?, country = ?,
+    `UPDATE events SET title = ?, summary = ?, title_en = ?, summary_en = ?, category = ?, severity = ?, occurred_at = ?, lat = ?, lon = ?, place = ?, country = ?,
      updated_at = ?, broadcast_at = NULL, alerted = 1 WHERE id = ?`,
   );
   const setDate = db.prepare("UPDATE events SET occurred_at = ?, severity = ?, updated_at = ?, broadcast_at = NULL, alerted = 1 WHERE id = ?");
@@ -123,7 +123,7 @@ if (!enricher.enabled) {
         console.log(`   lieu : ${e.place}  →  ${place}   | ${e.raw_title.slice(0, 70)}`);
       }
     }
-    upd.run(r.titleFr, r.summaryFr, r.category, Math.max(r.severity, 1), occurred, geo.lat, geo.lon, geo.place, geo.country,
+    upd.run(r.titleFr, r.summaryFr, r.titleEn, r.summaryEn, r.category, Math.max(r.severity, 1), occurred, geo.lat, geo.lon, geo.place, geo.country,
       new Date().toISOString(), e.id);
   }
   console.log(`2. ${enriched} enrichi(s), ${redated} redaté(s), ${moved} déplacé(s)`);

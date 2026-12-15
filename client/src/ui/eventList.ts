@@ -1,6 +1,7 @@
 import type { NewsEvent } from "../../../shared/types";
 import { $, catLabel, clock, el, placeLabel, relative, sevColor } from "../format";
 import { countryName } from "./gpr";
+import { evTitle, lang, tr } from "../i18n";
 
 type Sort = "time" | "severity";
 const MAX_ROWS = 300; // au-delà, la liste devient illisible et lente : on invite à filtrer
@@ -59,22 +60,22 @@ export class EventList {
 
   /**
    * Menu des pays : ceux qui ont des événements avec les filtres actuels, par ordre alphabétique
-   * (noms français, accents ignorés : « Égypte » avec les E). Le pays choisi reste dans le menu même sans événement.
+   * (noms dans la langue choisie, accents ignorés : « Égypte » avec les E). Le pays choisi reste dans le menu même sans événement.
    */
   setCountries(counts: Map<string, number>, selected: string | null): void {
     const entries = [...counts.entries()];
     if (selected && !counts.has(selected)) entries.push([selected, 0]);
     const list = entries
       .map(([c, n]) => [c, n, countryName(c)] as const)
-      .sort((a, b) => a[2].localeCompare(b[2], "fr", { sensitivity: "base" }))
+      .sort((a, b) => a[2].localeCompare(b[2], lang, { sensitivity: "base" }))
       .map(([c, n]) => [c, n] as const);
     const total = [...counts.values()].reduce((s, n) => s + n, 0);
-    const sig = `${selected}|${list.map(([c, n]) => c + n).join(",")}`;
+    const sig = `${lang}|${selected}|${list.map(([c, n]) => c + n).join(",")}`;
     this.countryClear.hidden = !selected;
     // Pas de reconstruction pendant que le menu est ouvert (il se refermerait sous le doigt).
     if (sig === this.countrySig || document.activeElement === this.countrySel) return;
     this.countrySig = sig;
-    const all = el("option", undefined, `Tous les pays (${total})`);
+    const all = el("option", undefined, tr(`Tous les pays (${total})`, `All countries (${total})`));
     all.value = "";
     const opts = list.map(([c, n]) => {
       const o = el("option", undefined, `${countryName(c)} (${n})`);
@@ -90,7 +91,8 @@ export class EventList {
     $("list-gpr").replaceChildren(...(node ? [node] : []));
   }
 
-  private render(): void {
+  /** Redessine (changement de langue). */
+  render(): void {
     const sorted = [...this.items].sort((a, b) =>
       this.sort === "severity"
         ? b.severity - a.severity || b.occurredAt.localeCompare(a.occurredAt)
@@ -104,14 +106,14 @@ export class EventList {
       b.style.setProperty("--sev", sevColor(ev));
       if (ev.id === this.selectedId) b.classList.add("current");
       const meta = `${ev.severity}/5 · ${catLabel(ev)} · ${placeLabel(ev)} · ${clock(ev.occurredAt)} (${relative(ev.occurredAt)})`;
-      b.append(el("span", "t", ev.title), el("span", "m", meta));
-      if (ev.video) b.append(el("span", "v", "▶ vidéo"));
+      b.append(el("span", "t", evTitle(ev)), el("span", "m", meta));
+      if (ev.video) b.append(el("span", "v", tr("▶ vidéo", "▶ video")));
       b.addEventListener("click", () => this.onPick(ev));
       li.append(b);
       return li;
     });
     if (sorted.length > MAX_ROWS) {
-      rows.push(el("li", "list-more", `… et ${sorted.length - MAX_ROWS} autres : affinez avec les filtres.`));
+      rows.push(el("li", "list-more", tr(`… et ${sorted.length - MAX_ROWS} autres : affinez avec les filtres.`, `… and ${sorted.length - MAX_ROWS} more: narrow down with the filters.`)));
     }
     $("list-items").replaceChildren(...rows);
   }

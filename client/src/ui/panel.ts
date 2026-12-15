@@ -1,5 +1,6 @@
 import type { NewsEvent } from "../../../shared/types";
 import { $, catLabel, clock, el, placeLabel, relative, sevColor, sevLabel } from "../format";
+import { evSummary, evTitle, tr } from "../i18n";
 
 /** Fiche détaillée (panneau latéral, feuille du bas sur mobile). */
 export class EventPanel {
@@ -15,17 +16,26 @@ export class EventPanel {
     return this.current?.id ?? null;
   }
 
+  /** Redessine la fiche ouverte (changement de langue). */
+  refresh(): void {
+    if (this.current && !this.root.hidden) {
+      const ev = this.current;
+      this.current = null; // force le rendu du lien vidéo dans la nouvelle langue
+      this.show(ev);
+    }
+  }
+
   show(ev: NewsEvent): void {
     const sameVideo = this.current?.id === ev.id && JSON.stringify(this.current.video) === JSON.stringify(ev.video);
     this.current = ev;
     this.root.style.setProperty("--sev", sevColor(ev));
     $("panel-category").textContent = catLabel(ev);
     $("panel-severity").textContent = sevLabel(ev);
-    $("panel-title").textContent = ev.title;
+    $("panel-title").textContent = evTitle(ev);
     $("panel-place").textContent = placeLabel(ev);
     $("panel-time").textContent = `${clock(ev.occurredAt)} (${relative(ev.occurredAt)})`;
     $("panel-coords").textContent = `${ev.lat.toFixed(2)}°, ${ev.lon.toFixed(2)}°`;
-    $("panel-summary").textContent = ev.summary;
+    $("panel-summary").textContent = evSummary(ev);
 
     if (!sameVideo) this.renderVideo(ev);
 
@@ -69,10 +79,10 @@ export class EventPanel {
       f.allow = "accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen";
       f.referrerPolicy = "strict-origin-when-cross-origin";
       f.loading = "lazy";
-      box.append(f, el("span", "video-credit", `Vidéo : ${v.channel}`));
+      box.append(f, el("span", "video-credit", tr(`Vidéo : ${v.channel}`, `Video: ${v.channel}`)));
     } else if (v.externalUrl) {
       box.classList.add("external");
-      const a = el("a", "read-link", `▶ Voir la vidéo sur ${v.channel} ↗`);
+      const a = el("a", "read-link", tr(`▶ Voir la vidéo sur ${v.channel} ↗`, `▶ Watch the video on ${v.channel} ↗`));
       a.href = v.externalUrl;
       a.target = "_blank";
       a.rel = "noopener noreferrer";

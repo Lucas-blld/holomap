@@ -64,5 +64,7 @@ describe("defaultEnrichment (repli sans Claude)", () => {
     expect(e.category).toBe("catastrophe");
     expect(e.place).toBe("Kenya");
     expect(e.summaryFr.length).toBeGreaterThan(0);
+    expect(e.titleEn).toBe("Floods hit Kenya after heavy rains");
+    expect(e.summaryEn).toBe("Article from BBC World. Open the source for details.");
   });
 });

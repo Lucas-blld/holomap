@@ -37,6 +37,8 @@ interface EventRow {
   notify: number;
   demo: number;
   raw_title: string;
+  title_en: string;
+  summary_en: string;
 }
 
 interface SourceRow {
@@ -110,6 +112,10 @@ export function openDb(file: string): DB {
       updated_at TEXT NOT NULL
     );
   `);
+  // Titre et résumé en anglais (bouton FR / EN), ajoutés après coup aux bases existantes.
+  const cols = new Set((db.prepare("PRAGMA table_info(events)").all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has("title_en")) db.exec("ALTER TABLE events ADD COLUMN title_en TEXT NOT NULL DEFAULT ''");
+  if (!cols.has("summary_en")) db.exec("ALTER TABLE events ADD COLUMN summary_en TEXT NOT NULL DEFAULT ''");
   return db;
 }
 
@@ -118,6 +124,8 @@ function rowToEvent(r: EventRow, sources: EventSource[]): NewsEvent {
     id: r.id,
     title: r.title,
     summary: r.summary,
+    ...(r.title_en ? { titleEn: r.title_en } : {}),
+    ...(r.summary_en ? { summaryEn: r.summary_en } : {}),
     category: r.category as Category,
     severity: Math.min(5, Math.max(1, r.severity)) as Severity,
     lat: r.lat,
@@ -137,6 +145,8 @@ function rowToEvent(r: EventRow, sources: EventSource[]): NewsEvent {
 export interface NewEventInput {
   title: string;
   summary: string;
+  titleEn?: string;
+  summaryEn?: string;
   category: Category;
   severity: Severity;
   lat: number;
@@ -217,15 +227,17 @@ export class Repo {
     const tx = this.db.transaction(() => {
       this.db
         .prepare(
-          `INSERT INTO events (id, title, summary, category, severity, lat, lon, place, country, occurred_at,
+          `INSERT INTO events (id, title, summary, title_en, summary_en, category, severity, lat, lon, place, country, occurred_at,
              created_at, updated_at, raw_title, video_json, video_checked, notify, alerted, demo)
-           VALUES (@id, @title, @summary, @category, @severity, @lat, @lon, @place, @country, @occurredAt,
+           VALUES (@id, @title, @summary, @titleEn, @summaryEn, @category, @severity, @lat, @lon, @place, @country, @occurredAt,
              @now, @now, @rawTitle, @video, @videoChecked, @notify, @alerted, @demo)`,
         )
         .run({
           id,
           title: e.title,
           summary: e.summary,
+          titleEn: e.titleEn ?? "",
+          summaryEn: e.summaryEn ?? "",
           category: e.category,
           severity: e.severity,
           lat: e.lat,

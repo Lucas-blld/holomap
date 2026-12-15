@@ -20,6 +20,9 @@ export interface EnrichInput {
 export interface Enriched {
   titleFr: string;
   summaryFr: string;
+  /** Mêmes titre et résumé en anglais (bouton FR / EN du site). */
+  titleEn: string;
+  summaryEn: string;
   category: Category;
   severity: Severity;
   /** Lieu principal, en clair (ex. « Kharkiv, Ukraine »). Vide si inconnu. */
@@ -47,6 +50,8 @@ const ItemSchema = z.object({
   index: z.number().int(),
   title_fr: z.string(),
   summary_fr: z.string(),
+  title_en: z.string(),
+  summary_en: z.string(),
   category: z.enum(CATEGORIES),
   severity: z.number().int(),
   place: z.string(),
@@ -55,10 +60,11 @@ const ItemSchema = z.object({
 });
 const BatchSchema = z.object({ items: z.array(ItemSchema) });
 
-const SYSTEM = `Tu es un éditeur d'un fil d'actualité mondial en français.
+const SYSTEM = `Tu es un éditeur d'un fil d'actualité mondial bilingue, en français et en anglais.
 Pour chaque article (titre + chapeau éventuel), produis :
 - title_fr : un titre court et factuel en français (80 caractères au plus), sans sensationnalisme.
 - summary_fr : un résumé de 2 phrases, en français, rédigé avec tes propres mots à partir des seules informations fournies. Ne recopie pas le texte source et n'invente aucun détail.
+- title_en et summary_en : le même titre et le même résumé, en anglais (mêmes règles, même contenu).
 - category : conflit, politique, economie, catastrophe (catastrophe naturelle), technologie ou sante.
 - severity : gravité de 1 à 5, au sens des RÉPERCUSSIONS POSSIBLES SUR LE MONDE (sécurité internationale, équilibres géopolitiques, énergie, économie mondiale), pas seulement du bilan sur place. Les PROPOS comptent autant que les actes : juge un discours, une déclaration ou une menace par ce qu'il peut déclencher (menace de frappe d'un chef d'État, ultimatum, rejet d'un cessez-le-feu, rhétorique nucléaire, annonce de représailles).
   1 = aucune portée hors du cadre local (culture, sport, faits divers, vie des entreprises) ;
@@ -130,6 +136,8 @@ export function defaultEnrichment(a: EnrichInput): Enriched {
   return {
     titleFr: a.title,
     summaryFr: a.description ? a.description : `Article de ${a.sourceName}. Ouvre la source pour lire le détail.`,
+    titleEn: a.title,
+    summaryEn: a.description ? a.description : `Article from ${a.sourceName}. Open the source for details.`,
     category: defaultCategory(a.title, a.description),
     severity: defaultSeverity(a),
     // Le lieu cité dans le titre d'abord : celui fourni par la source (GDELT) est souvent la ville du média.
@@ -154,13 +162,15 @@ const GEMINI_SCHEMA = {
           index: { type: "INTEGER" },
           title_fr: { type: "STRING" },
           summary_fr: { type: "STRING" },
+          title_en: { type: "STRING" },
+          summary_en: { type: "STRING" },
           category: { type: "STRING", enum: [...CATEGORIES] },
           severity: { type: "INTEGER" },
           place: { type: "STRING" },
           country_iso: { type: "STRING" },
           event_date: { type: "STRING" },
         },
-        required: ["index", "title_fr", "summary_fr", "category", "severity", "place", "country_iso", "event_date"],
+        required: ["index", "title_fr", "summary_fr", "title_en", "summary_en", "category", "severity", "place", "country_iso", "event_date"],
       },
     },
   },
@@ -279,6 +289,8 @@ export class Enricher {
           eventDate: validEventDate(it.event_date, src.publishedAt),
           titleFr: it.title_fr.trim().slice(0, 140) || batch[it.index]!.title,
           summaryFr: it.summary_fr.trim() || defaultEnrichment(batch[it.index]!).summaryFr,
+          titleEn: it.title_en.trim().slice(0, 140) || batch[it.index]!.title,
+          summaryEn: it.summary_en.trim() || defaultEnrichment(batch[it.index]!).summaryEn,
           category: it.category,
           severity: sev,
           place: it.place.trim(),

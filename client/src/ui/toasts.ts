@@ -1,5 +1,6 @@
 import type { NewsEvent } from "../../../shared/types";
 import { $, clock, el, placeLabel, sevColor, sevLabel } from "../format";
+import { evTitle, tr } from "../i18n";
 
 const MAX_VISIBLE = 3;
 const LIFE_MS = 8000;
@@ -23,17 +24,17 @@ export class Toasts {
     t.style.setProperty("--sev", sevColor(ev));
     t.style.setProperty("--life", `${LIFE_MS}ms`);
     const head = el("div", "toast-head");
-    head.append(el("span", undefined, "▲ ALERTE"), el("span", undefined, sevLabel(ev).toUpperCase()));
+    head.append(el("span", undefined, tr("▲ ALERTE", "▲ ALERT")), el("span", undefined, sevLabel(ev).toUpperCase()));
     const actions = el("div", "toast-actions");
     if (!zoomed) {
-      const z = el("button", undefined, "Zoomer");
+      const z = el("button", undefined, tr("Zoomer", "Zoom in"));
       z.addEventListener("click", () => {
         this.onZoom(ev);
         dismiss();
       });
       actions.append(z);
     } else {
-      const o = el("button", undefined, "Fiche");
+      const o = el("button", undefined, tr("Fiche", "Details"));
       o.addEventListener("click", () => {
         this.onZoom(ev);
         dismiss();
@@ -41,10 +42,10 @@ export class Toasts {
       actions.append(o);
     }
     const close = el("button", "toast-close", "✕");
-    close.setAttribute("aria-label", "Fermer l'alerte");
+    close.setAttribute("aria-label", tr("Fermer l'alerte", "Close alert"));
     close.addEventListener("click", () => dismiss());
     actions.append(close);
-    t.append(head, el("div", "toast-title", ev.title), el("div", "toast-meta", `${placeLabel(ev)} · ${clock(ev.occurredAt)}`), actions);
+    t.append(head, el("div", "toast-title", evTitle(ev)), el("div", "toast-meta", `${placeLabel(ev)} · ${clock(ev.occurredAt)}`), actions);
     this.box.prepend(t);
 
     let timer = window.setTimeout(() => dismiss(), LIFE_MS);

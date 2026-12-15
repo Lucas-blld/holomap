@@ -6,7 +6,7 @@ import "@fontsource/orbitron/500.css";
 import "@fontsource/orbitron/700.css";
 import "./style.css";
 
-import { CATEGORIES, CATEGORY_LABELS, NOTIFY_THRESHOLD, type FocusRegion, type GprData, type HealthInfo, type NewsEvent, type UcdpData } from "../../shared/types";
+import { CATEGORIES, NOTIFY_THRESHOLD, type FocusRegion, type GprData, type HealthInfo, type NewsEvent, type UcdpData } from "../../shared/types";
 import { HoloGlobe, type SavedView } from "./globe/HoloGlobe";
 import { R } from "./globe/geo";
 import { EventStore, type Period } from "./store";
@@ -18,6 +18,10 @@ import { AlertLog } from "./ui/alertLog";
 import { EventList } from "./ui/eventList";
 import { GprGauge, countryName, gprCountryCard } from "./ui/gpr";
 import { playAlertSound, saveSettings, settings, unlockAudio } from "./settings";
+import { applyStatic, categoryLabel, evTitle, lang, locale, onLangChange, setLang, tr } from "./i18n";
+
+// Textes fixes de la page dans la langue choisie (français par défaut).
+applyStatic();
 
 const globe = new HoloGlobe($("globe"));
 const store = new EventStore();
@@ -89,7 +93,7 @@ globe.onHover = (ev, x, y) => {
     return;
   }
   tip.style.setProperty("--sev", sevColor(ev));
-  tip.replaceChildren(el("div", "t", ev.title), el("div", "m", `${placeLabel(ev)} · ${clock(ev.occurredAt)} · ${relative(ev.occurredAt)}`));
+  tip.replaceChildren(el("div", "t", evTitle(ev)), el("div", "m", `${placeLabel(ev)} · ${clock(ev.occurredAt)} · ${relative(ev.occurredAt)}`));
   tip.style.left = `${Math.min(x, window.innerWidth - 300)}px`;
   tip.style.top = `${Math.min(y, window.innerHeight - 90)}px`;
   tip.hidden = false;
@@ -114,8 +118,8 @@ let lastAutoZoom = 0;
 
 function browserNotify(ev: NewsEvent): void {
   if (!("Notification" in window) || Notification.permission !== "granted" || !document.hidden) return;
-  const n = new Notification(`HOLOMAP · ${ev.title}`, {
-    body: `${placeLabel(ev)} · gravité ${ev.severity}/5`,
+  const n = new Notification(`HOLOMAP · ${evTitle(ev)}`, {
+    body: `${placeLabel(ev)} · ${tr("gravité", "severity")} ${ev.severity}/5`,
     tag: ev.id,
     icon: "/favicon.svg",
   });
@@ -130,7 +134,7 @@ function browserNotify(ev: NewsEvent): void {
 function tickClocks(): void {
   const now = new Date();
   $("clock-utc").textContent = now.toISOString().slice(11, 19);
-  $("clock-local").textContent = now.toLocaleTimeString("fr-FR");
+  $("clock-local").textContent = now.toLocaleTimeString(locale);
 }
 tickClocks();
 window.setInterval(tickClocks, 1000);
@@ -141,46 +145,50 @@ function renderStatus(): void {
   const s = $("collect-status");
   s.classList.remove("stale", "offline");
   if (!streamUp && !health) {
-    s.textContent = "Serveur injoignable";
+    s.textContent = tr("Serveur injoignable", "Server unreachable");
     s.classList.add("offline");
     return;
   }
   const last = health?.lastSuccessAt;
   if (!last) {
-    s.textContent = "Aucune collecte réussie pour l'instant";
+    s.textContent = tr("Aucune collecte réussie pour l'instant", "No successful collection yet");
     s.classList.add("stale");
     return;
   }
   const min = Math.round((Date.now() - new Date(last).getTime()) / 60000);
-  s.textContent = `Dernière mise à jour ${min < 1 ? "à l'instant" : `il y a ${min} min`}`;
-  s.title = `Dernière collecte réussie : ${new Date(last).toLocaleString("fr-FR")}`;
+  s.textContent =
+    lang === "en"
+      ? `Last update ${min < 1 ? "just now" : `${min} min ago`}`
+      : `Dernière mise à jour ${min < 1 ? "à l'instant" : `il y a ${min} min`}`;
+  s.title = `${tr("Dernière collecte réussie", "Last successful collection")} : ${new Date(last).toLocaleString(locale)}`;
   if (min > 90) s.classList.add("stale");
   if (!streamUp) {
     s.classList.add("offline");
-    s.textContent += " · flux déconnecté";
+    s.textContent += tr(" · flux déconnecté", " · stream disconnected");
   }
 }
 window.setInterval(renderStatus, 30000);
 
 // ------------------------------------------------------------------ filtres
 const catBox = $("category-filters");
-for (const c of CATEGORIES) {
-  const b = el("button", "chip", CATEGORY_LABELS[c]);
+const catBtns = CATEGORIES.map((c) => {
+  const b = el("button", "chip", categoryLabel(c));
   b.setAttribute("aria-pressed", "true");
   b.addEventListener("click", () => {
     store.toggleCategory(c);
     b.setAttribute("aria-pressed", String(store.categories.has(c)));
   });
   catBox.append(b);
-}
-const periods: [Period, string][] = [
-  [1, "1 h"],
-  [24, "24 h"],
-  [168, "7 j"],
+  return [c, b] as const;
+});
+const periods: [Period, () => string][] = [
+  [1, () => "1 h"],
+  [24, () => "24 h"],
+  [168, () => tr("7 j", "7 d")],
 ];
 const perBox = $("period-filters");
 const periodBtns = periods.map(([p, label]) => {
-  const b = el("button", "seg", label);
+  const b = el("button", "seg", label());
   b.setAttribute("role", "radio");
   b.setAttribute("aria-checked", String(p === store.period));
   b.addEventListener("click", () => void setPeriod(p));
@@ -190,10 +198,15 @@ const periodBtns = periods.map(([p, label]) => {
 /** Affiche le nombre d'événements de chaque période sur son bouton (« 24 h · 445 »). */
 function updatePeriodCounts(): void {
   for (const [p, b] of periodBtns) {
-    const label = periods.find(([q]) => q === p)![1];
+    const label = periods.find(([q]) => q === p)![1]();
     const n = store.countFor(p);
     b.textContent = `${label} · ${n}`;
-    b.title = `${n} événement(s) sur ${label === "7 j" ? "7 jours" : label === "24 h" ? "24 heures" : "la dernière heure"}`;
+    b.title =
+      p === 168
+        ? tr(`${n} événement(s) sur 7 jours`, `${n} event(s) over 7 days`)
+        : p === 24
+          ? tr(`${n} événement(s) sur 24 heures`, `${n} event(s) over 24 hours`)
+          : tr(`${n} événement(s) sur la dernière heure`, `${n} event(s) in the last hour`);
   }
 }
 store.subscribe(updatePeriodCounts);
@@ -213,9 +226,13 @@ function updateFocusButton(): void {
   const n = store.countFor(store.period);
   store.region = saved;
   store.country = savedCountry;
-  focusBtn.textContent = `◉ ${focusRegion.name} · ${n}`;
+  focusBtn.textContent = `◉ ${focusName()} · ${n}`;
   focusBtn.setAttribute("aria-pressed", String(on));
-  focusBtn.title = on ? `Revenir au monde entier (O)` : `N'afficher que : ${focusRegion.name} (O)`;
+  focusBtn.title = on ? tr("Revenir au monde entier (O)", "Back to the whole world (O)") : tr(`N'afficher que : ${focusName()} (O)`, `Show only: ${focusName()} (O)`);
+}
+/** Nom de la région suivie dans la langue choisie. */
+function focusName(): string {
+  return (lang === "en" && focusRegion?.nameEn) || focusRegion?.name || "";
 }
 function toggleFocus(): void {
   if (!focusRegion) return;
@@ -230,10 +247,13 @@ function toggleFocus(): void {
 // ------------------------------------------------------------------ liste des événements
 const list = new EventList();
 function refreshList(): void {
-  const label = periods.find(([p]) => p === store.period)?.[1] ?? "";
-  const region = store.region && focusRegion ? focusRegion.name : "Monde entier";
-  const where = store.country ? `${countryName(store.country)}${store.region && focusRegion ? ` (${focusRegion.name})` : ""}` : region;
-  const cats = store.categories.size === CATEGORIES.length ? "toutes catégories" : `${store.categories.size} catégorie(s) sur ${CATEGORIES.length}`;
+  const label = periods.find(([p]) => p === store.period)?.[1]() ?? "";
+  const region = store.region && focusRegion ? focusName() : tr("Monde entier", "Whole world");
+  const where = store.country ? `${countryName(store.country)}${store.region && focusRegion ? ` (${focusName()})` : ""}` : region;
+  const cats =
+    store.categories.size === CATEGORIES.length
+      ? tr("toutes catégories", "all categories")
+      : tr(`${store.categories.size} catégorie(s) sur ${CATEGORIES.length}`, `${store.categories.size} of ${CATEGORIES.length} categories`);
   list.update(store.visible().map((i) => i.event), `${where} · ${label} · ${cats}`, store.pinnedId);
   list.setCountries(store.countByCountry(), store.country);
   list.setCountryInfo(store.country ? gprCountryCard(store.country, gpr, ucdp) : null);
@@ -303,7 +323,11 @@ function syncButtons(): void {
   const nb = btn("btn-notify");
   nb.setAttribute("aria-pressed", String(perm === "granted"));
   nb.title =
-    perm === "granted" ? "Notifications du navigateur activées" : perm === "denied" ? "Notifications bloquées par le navigateur" : "Activer les notifications du navigateur";
+    perm === "granted"
+      ? tr("Notifications du navigateur activées", "Browser notifications on")
+      : perm === "denied"
+        ? tr("Notifications bloquées par le navigateur", "Notifications blocked by the browser")
+        : tr("Activer les notifications du navigateur", "Turn on browser notifications");
 }
 globe.onStateChange = syncButtons;
 
@@ -394,9 +418,33 @@ globe.onFrame = () => {
   const { lat, lon } = globe.getCenterLatLon();
   const altKm = globe.getMode() === "globe" ? Math.round(((globe.getDistance() - R) / R) * 6371) : null;
   const ns = lat >= 0 ? "N" : "S";
-  const ew = lon >= 0 ? "E" : "O";
-  readout.textContent = `${Math.abs(lat).toFixed(2)}° ${ns}  ${Math.abs(lon).toFixed(2)}° ${ew}${altKm ? `  ·  ALT ${altKm.toLocaleString("fr-FR")} KM` : ""}`;
+  const ew = lon >= 0 ? "E" : tr("O", "W");
+  readout.textContent = `${Math.abs(lat).toFixed(2)}° ${ns}  ${Math.abs(lon).toFixed(2)}° ${ew}${altKm ? `  ·  ALT ${altKm.toLocaleString(locale)} KM` : ""}`;
 };
+
+// ------------------------------------------------------------------ langue (bouton FR / EN)
+const langBtn = btn("btn-lang");
+function syncLang(): void {
+  langBtn.textContent = lang === "en" ? "FR" : "EN";
+  langBtn.title = lang === "en" ? "Passer en français" : "Switch to English";
+  langBtn.setAttribute("aria-label", langBtn.title);
+}
+syncLang();
+langBtn.addEventListener("click", () => setLang(lang === "en" ? "fr" : "en"));
+onLangChange(() => {
+  syncLang();
+  for (const [c, b] of catBtns) b.textContent = categoryLabel(c);
+  updatePeriodCounts();
+  updateFocusButton();
+  renderStatus();
+  syncButtons();
+  refreshList();
+  list.render();
+  log.render();
+  panel.refresh();
+  gauge.set(gpr);
+  tip.hidden = true;
+});
 
 // ------------------------------------------------------------------ données
 async function loadEvents(): Promise<void> {

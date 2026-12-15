@@ -418,3 +418,16 @@ a { color: var(--cyan); }
   .gpr-k { display: none; }
   .gpr-pop { top: 50px; }
 }
+
+/* ---------------------------------------------------------------- langue (FR / EN) */
+.lang-btn {
+  flex-shrink: 0; height: 30px; min-width: 38px; padding: 0 8px; cursor: pointer;
+  font-family: var(--font-tech); font-size: 11px; font-weight: 700; letter-spacing: 0.14em;
+  background: rgba(0, 20, 34, 0.6); border: 1px solid var(--line-soft); color: var(--cyan);
+}
+.lang-btn:hover, .lang-btn:focus-visible { border-color: var(--cyan); box-shadow: 0 0 8px rgba(0, 229, 255, 0.35); }
+@media (max-width: 768px) {
+  /* Place pour le bouton FR / EN : en-tête resserré. */
+  .hud-header { gap: 8px; }
+  .lang-btn { min-width: 30px; padding: 0 5px; font-size: 10px; }
+}

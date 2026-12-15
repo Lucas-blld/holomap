@@ -53,6 +53,9 @@ export interface NewsEvent {
   id: string;
   title: string;
   summary: string;
+  /** Titre et résumé en anglais (bouton FR / EN) ; absents pour les événements antérieurs à la traduction. */
+  titleEn?: string;
+  summaryEn?: string;
   category: Category;
   severity: Severity;
   lat: number;
@@ -71,6 +74,8 @@ export interface NewsEvent {
 /** Région suivie de près (config/focus.json), telle que l'interface en a besoin. */
 export interface FocusRegion {
   name: string;
+  /** Nom en anglais (bouton FR / EN). */
+  nameEn?: string;
   bbox: { minLat: number; maxLat: number; minLon: number; maxLon: number };
   view: { lat: number; lon: number };
 }

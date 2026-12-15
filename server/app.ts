@@ -66,7 +66,7 @@ export async function buildApp(deps: AppDeps): Promise<{ app: FastifyInstance; b
 
   app.get("/api/focus", async () => {
     const f = deps.focus;
-    return f ? ({ name: f.name, bbox: f.bbox, view: f.view } satisfies FocusRegion) : null;
+    return f ? ({ name: f.name, nameEn: f.nameEn, bbox: f.bbox, view: f.view } satisfies FocusRegion) : null;
   });
 
   app.get("/api/gpr", async () => deps.gpr?.() ?? null);

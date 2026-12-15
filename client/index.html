@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
-    <meta name="description" content="Globe holographique de l'actualité mondiale, mis à jour toutes les heures." />
+    <meta name="description" content="Globe holographique de l'actualité mondiale, mis à jour toutes les heures." data-en-content="Holographic globe of world news, updated every hour." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>HOLOMAP</title>
   </head>
@@ -16,83 +16,84 @@
         <span class="brand-mark" aria-hidden="true"></span>
         <h1>HOLOMAP</h1>
       </div>
-      <div class="clocks" aria-label="Horloges">
-        <span><abbr title="Temps universel coordonné">UTC</abbr> <time id="clock-utc">--:--:--</time></span>
+      <div class="clocks" aria-label="Horloges" data-en-aria-label="Clocks">
+        <span><abbr title="Temps universel coordonné" data-en-title="Coordinated Universal Time">UTC</abbr> <time id="clock-utc">--:--:--</time></span>
         <span>LOCAL <time id="clock-local">--:--:--</time></span>
       </div>
       <button id="gpr-btn" class="gpr-btn" aria-expanded="false" aria-controls="gpr-pop" hidden></button>
-      <div id="collect-status" class="collect-status" role="status">Connexion…</div>
+      <div id="collect-status" class="collect-status" role="status" data-en="Connecting…">Connexion…</div>
+      <button id="btn-lang" class="lang-btn" type="button">EN</button>
     </header>
 
-    <aside id="gpr-pop" class="gpr-pop" role="dialog" aria-label="Risque géopolitique mondial" hidden></aside>
+    <aside id="gpr-pop" class="gpr-pop" role="dialog" aria-label="Risque géopolitique mondial" data-en-aria-label="Global geopolitical risk" hidden></aside>
 
-    <nav class="filters" aria-label="Filtres">
-      <div id="category-filters" class="chips" role="group" aria-label="Catégories"></div>
-      <div id="period-filters" class="segmented" role="radiogroup" aria-label="Période"></div>
+    <nav class="filters" aria-label="Filtres" data-en-aria-label="Filters">
+      <div id="category-filters" class="chips" role="group" aria-label="Catégories" data-en-aria-label="Categories"></div>
+      <div id="period-filters" class="segmented" role="radiogroup" aria-label="Période" data-en-aria-label="Period"></div>
     </nav>
 
-    <div class="toolbar" role="toolbar" aria-label="Commandes de la vue">
-      <button id="btn-satellite" class="hbtn" aria-pressed="false" title="Vue satellite (V)"><span class="ico">◎</span><span class="lbl">Vue satellite</span><kbd>V</kbd></button>
-      <button id="btn-flat" class="hbtn" aria-pressed="false" title="Vue plane (M)"><span class="ico">▭</span><span class="lbl">Vue plane</span><kbd>M</kbd></button>
-      <button id="btn-rotate" class="hbtn" aria-pressed="true" title="Rotation automatique (Espace)"><span class="ico">⟳</span><span class="lbl">Rotation</span><kbd>Espace</kbd></button>
-      <button id="btn-overview" class="hbtn accent" hidden title="Revenir à la vue précédente"><span class="ico">⤺</span><span class="lbl">Retour vue d'ensemble</span></button>
+    <div class="toolbar" role="toolbar" aria-label="Commandes de la vue" data-en-aria-label="View controls">
+      <button id="btn-satellite" class="hbtn" aria-pressed="false" title="Vue satellite (V)" data-en-title="Satellite view (V)"><span class="ico">◎</span><span class="lbl" data-en="Satellite view">Vue satellite</span><kbd>V</kbd></button>
+      <button id="btn-flat" class="hbtn" aria-pressed="false" title="Vue plane (M)" data-en-title="Flat map (M)"><span class="ico">▭</span><span class="lbl" data-en="Flat map">Vue plane</span><kbd>M</kbd></button>
+      <button id="btn-rotate" class="hbtn" aria-pressed="true" title="Rotation automatique (Espace)" data-en-title="Auto-rotation (Space)"><span class="ico">⟳</span><span class="lbl" data-en="Rotation">Rotation</span><kbd data-en="Space">Espace</kbd></button>
+      <button id="btn-overview" class="hbtn accent" hidden title="Revenir à la vue précédente" data-en-title="Back to the previous view"><span class="ico">⤺</span><span class="lbl" data-en="Back to overview">Retour vue d'ensemble</span></button>
       <span class="sep" aria-hidden="true"></span>
-      <button id="btn-sound" class="hbtn icon-only" aria-pressed="true" title="Son des alertes"><span class="ico">♪</span><span class="lbl sr">Son des alertes</span></button>
-      <button id="btn-notify" class="hbtn icon-only" title="Activer les notifications du navigateur"><span class="ico">✉</span><span class="lbl sr">Notifications du navigateur</span></button>
-      <button id="btn-motion" class="hbtn icon-only" aria-pressed="false" title="Réduire les animations"><span class="ico">≋</span><span class="lbl sr">Réduire les animations</span></button>
-      <button id="btn-list" class="hbtn" aria-expanded="false" aria-controls="events-list" title="Liste des événements (L)"><span class="ico">☰</span><span class="lbl">Liste</span><kbd>L</kbd></button>
-      <button id="btn-log" class="hbtn icon-only bell" aria-expanded="false" aria-controls="log" title="Journal des alertes"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="lbl sr">Journal des alertes</span><span id="log-badge" class="badge" hidden>0</span></button>
+      <button id="btn-sound" class="hbtn icon-only" aria-pressed="true" title="Son des alertes" data-en-title="Alert sound"><span class="ico">♪</span><span class="lbl sr" data-en="Alert sound">Son des alertes</span></button>
+      <button id="btn-notify" class="hbtn icon-only" title="Activer les notifications du navigateur"><span class="ico">✉</span><span class="lbl sr" data-en="Browser notifications">Notifications du navigateur</span></button>
+      <button id="btn-motion" class="hbtn icon-only" aria-pressed="false" title="Réduire les animations" data-en-title="Reduce motion"><span class="ico">≋</span><span class="lbl sr" data-en="Reduce motion">Réduire les animations</span></button>
+      <button id="btn-list" class="hbtn" aria-expanded="false" aria-controls="events-list" title="Liste des événements (L)" data-en-title="Event list (L)"><span class="ico">☰</span><span class="lbl" data-en="List">Liste</span><kbd>L</kbd></button>
+      <button id="btn-log" class="hbtn icon-only bell" aria-expanded="false" aria-controls="log" title="Journal des alertes" data-en-title="Alert log"><svg class="ico-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6zm-2 15a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="lbl sr" data-en="Alert log">Journal des alertes</span><span id="log-badge" class="badge" hidden>0</span></button>
     </div>
 
     <div id="toasts" class="toasts" aria-live="polite" aria-relevant="additions"></div>
 
     <aside id="panel" class="panel" role="dialog" aria-modal="false" aria-labelledby="panel-title" hidden>
       <div class="panel-frame">
-        <button id="panel-close" class="panel-close" title="Fermer (Échap)" aria-label="Fermer la fiche">✕</button>
+        <button id="panel-close" class="panel-close" title="Fermer (Échap)" aria-label="Fermer la fiche" data-en-title="Close (Esc)" data-en-aria-label="Close details">✕</button>
         <div class="panel-tags">
           <span id="panel-category" class="tag"></span>
           <span id="panel-severity" class="tag sev"></span>        </div>
         <h2 id="panel-title"></h2>
         <dl class="panel-meta">
-          <div><dt>Lieu</dt><dd id="panel-place"></dd></div>
-          <div><dt>Heure</dt><dd id="panel-time"></dd></div>
-          <div><dt>Coordonnées</dt><dd id="panel-coords"></dd></div>
+          <div><dt data-en="Location">Lieu</dt><dd id="panel-place"></dd></div>
+          <div><dt data-en="Time">Heure</dt><dd id="panel-time"></dd></div>
+          <div><dt data-en="Coordinates">Coordonnées</dt><dd id="panel-coords"></dd></div>
         </dl>
         <div id="panel-video" class="panel-video" hidden></div>
         <p id="panel-summary" class="panel-summary"></p>
-        <h3>Sources</h3>
+        <h3 data-en="Sources">Sources</h3>
         <ul id="panel-sources" class="panel-sources"></ul>
-        <a id="panel-read" class="read-link" target="_blank" rel="noopener noreferrer">Lire l'article ↗</a>
+        <a id="panel-read" class="read-link" target="_blank" rel="noopener noreferrer" data-en="Read the article ↗">Lire l'article ↗</a>
       </div>
     </aside>
 
-    <aside id="events-list" class="list-panel" aria-label="Liste des événements" hidden>
+    <aside id="events-list" class="list-panel" aria-label="Liste des événements" data-en-aria-label="Event list" hidden>
       <div class="log-head list-head">
-        <h2>Événements <span id="list-count" class="list-count"></span></h2>
-        <div class="segmented list-sort" role="radiogroup" aria-label="Trier par">
-          <button class="seg" role="radio" data-sort="time" aria-checked="true">Récents</button>
-          <button class="seg" role="radio" data-sort="severity" aria-checked="false">Gravité</button>
+        <h2><span data-en="Events">Événements</span> <span id="list-count" class="list-count"></span></h2>
+        <div class="segmented list-sort" role="radiogroup" aria-label="Trier par" data-en-aria-label="Sort by">
+          <button class="seg" role="radio" data-sort="time" aria-checked="true" data-en="Latest">Récents</button>
+          <button class="seg" role="radio" data-sort="severity" aria-checked="false" data-en="Severity">Gravité</button>
         </div>
-        <button id="list-close" class="panel-close" aria-label="Fermer la liste">✕</button>
+        <button id="list-close" class="panel-close" aria-label="Fermer la liste" data-en-aria-label="Close the list">✕</button>
       </div>
       <p id="list-scope" class="list-scope"></p>
       <div class="list-country">
-        <label for="list-country">Pays</label>
+        <label for="list-country" data-en="Country">Pays</label>
         <select id="list-country"><option value="">Tous les pays</option></select>
-        <button id="list-country-clear" class="list-country-clear" hidden title="Revenir à tous les pays">✕</button>
+        <button id="list-country-clear" class="list-country-clear" hidden title="Revenir à tous les pays" data-en-title="Back to all countries">✕</button>
       </div>
       <div id="list-gpr"></div>
       <ol id="list-items" class="log-list"></ol>
-      <p id="list-empty" class="log-empty" hidden>Aucun événement avec ces filtres.</p>
+      <p id="list-empty" class="log-empty" hidden data-en="No events with these filters.">Aucun événement avec ces filtres.</p>
     </aside>
 
-    <aside id="log" class="log-panel" aria-label="Journal des alertes" hidden>
+    <aside id="log" class="log-panel" aria-label="Journal des alertes" data-en-aria-label="Alert log" hidden>
       <div class="log-head">
-        <h2>Journal des alertes</h2>
-        <button id="log-close" class="panel-close" aria-label="Fermer le journal">✕</button>
+        <h2 data-en="Alert log">Journal des alertes</h2>
+        <button id="log-close" class="panel-close" aria-label="Fermer le journal" data-en-aria-label="Close the log">✕</button>
       </div>
       <ol id="log-list" class="log-list"></ol>
-      <p id="log-empty" class="log-empty">Aucune alerte pour l'instant.</p>
+      <p id="log-empty" class="log-empty" data-en="No alerts yet.">Aucune alerte pour l'instant.</p>
     </aside>
 
     <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
@@ -102,14 +103,14 @@
       <div id="sat-readout" class="sat-readout"></div>
     </div>
 
-    <div class="legend" aria-label="Légende des gravités">
-      <span><i style="--c: #00e5ff"></i>Information</span>
-      <span><i style="--c: #ffe14d"></i>Notable</span>
-      <span><i style="--c: #ff8a1f"></i>Important</span>
-      <span><i style="--c: #ff2bd6"></i>Critique</span>
+    <div class="legend" aria-label="Légende des gravités" data-en-aria-label="Severity legend">
+      <span><i style="--c: #00e5ff"></i><span data-en="Information">Information</span></span>
+      <span><i style="--c: #ffe14d"></i><span data-en="Notable">Notable</span></span>
+      <span><i style="--c: #ff8a1f"></i><span data-en="Important">Important</span></span>
+      <span><i style="--c: #ff2bd6"></i><span data-en="Critical">Critique</span></span>
     </div>
 
-    <div id="boot" class="boot" aria-hidden="true"><span>INITIALISATION DU GLOBE…</span></div>
+    <div id="boot" class="boot" aria-hidden="true"><span data-en="INITIALISING THE GLOBE…">INITIALISATION DU GLOBE…</span></div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

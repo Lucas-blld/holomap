@@ -6,6 +6,7 @@ import { fold } from "./collector/severity";
 /** Région suivie de près (config/focus.json). */
 const FocusFile = z.object({
   name: z.string(),
+  nameEn: z.string().optional(),
   countries: z.array(z.string()).default([]),
   gdelt: z.array(z.string()).default([]),
   keywords: z.array(z.string()).default([]),
