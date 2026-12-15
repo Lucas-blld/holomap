@@ -292,7 +292,7 @@ export class Enricher {
     private readonly claudeBatchSize = 20,
   ) {
     this.client = opts.anthropicKey ? new Anthropic({ apiKey: opts.anthropicKey }) : null;
-    this.groqBudget = opts.groqMaxRequestsPerRun ?? 8;
+    this.groqBudget = opts.groqMaxRequestsPerRun ?? 14;
   }
 
   /** Modèles Gemini encore utilisables aujourd'hui. */
@@ -345,7 +345,7 @@ export class Enricher {
     const out: Enriched[] = items.map(defaultEnrichment);
     this.skippedForBudget = 0;
     this.groqItems = 0;
-    this.groqBudget = this.opts.groqMaxRequestsPerRun ?? 8;
+    this.groqBudget = this.opts.groqMaxRequestsPerRun ?? 14;
     if (!this.enabled) return out;
     const fill = (start: number, res: (Enriched | null)[]): void =>
       res.forEach((r, i) => {

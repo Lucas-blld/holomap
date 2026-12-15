@@ -40,8 +40,8 @@ export const config = {
     .split(",")
     .map((m) => m.trim())
     .filter(Boolean),
-  // Requêtes Groq (8 articles chacune) au plus par collecte.
-  groqMaxRequestsPerRun: num("GROQ_MAX_REQUESTS_PER_RUN", 8),
+  // Requêtes Groq (8 articles chacune) au plus par collecte : nouveaux articles, puis rattrapage.
+  groqMaxRequestsPerRun: num("GROQ_MAX_REQUESTS_PER_RUN", 14),
   // Requêtes de traduction (100 anciens événements chacune) par collecte, en plus de l'analyse.
   translateRequestsPerRun: num("TRANSLATE_REQUESTS_PER_RUN", 1),
   youtubeKey: str("YOUTUBE_API_KEY"),
