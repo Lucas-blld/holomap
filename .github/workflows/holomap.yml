@@ -21,6 +21,7 @@ permissions:
   contents: write # release « data-store » (sauvegarde de la base)
   pages: write
   id-token: write
+  actions: write # lancer le relais horaire (relais.yml)
 
 concurrency:
   group: holomap
@@ -99,3 +100,15 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@v5
+
+  # Relais : la planification de GitHub n'étant pas fiable, chaque exécution (réussie ou non)
+  # programme elle-même la collecte de l'heure suivante (voir relais.yml).
+  relais:
+    needs: [collecte, publication]
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh workflow run relais.yml

@@ -1,0 +1,46 @@
+# Relais de secours : GitHub ne garantit pas les exécutions planifiées (cron), et en a déjà sauté
+# des journées entières. À la fin de chaque collecte, le workflow principal lance ce relais, qui
+# attend le prochain HH:17 puis relance la collecte. La boucle tourne ainsi toute seule, toutes les heures.
+# Si elle s'arrête un jour : un lancement à la main (ou un envoi sur main) la redémarre.
+name: HOLOMAP — relais horaire
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write # relancer le workflow principal
+
+# Un seul relais en attente à la fois : le plus récent remplace les autres.
+concurrency:
+  group: holomap-relais
+  cancel-in-progress: true
+
+jobs:
+  relais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Attendre le prochain HH:17
+        run: |
+          now=$(date -u +%s)
+          target=$(( (now / 3600) * 3600 + 17 * 60 ))
+          # Au moins 20 minutes après la collecte précédente.
+          while [ "$target" -lt $(( now + 20 * 60 )) ]; do target=$(( target + 3600 )); done
+          echo "Relance prévue à $(date -u -d @"$target" +%H:%M) UTC."
+          sleep $(( target - now ))
+
+      - name: Relancer la collecte
+        run: |
+          # Pas de doublon si une collecte tourne déjà ou vient de partir (planification GitHub, lancement à la main…).
+          since=$(date -u -d '-10 minutes' +%Y-%m-%dT%H:%M:%SZ)
+          recent=$(gh run list --workflow holomap.yml --limit 10 --json status,createdAt \
+            --jq "[.[] | select(.status != \"completed\" or .createdAt > \"$since\")] | length")
+          if [ "$recent" -gt 0 ]; then
+            echo "Une collecte est déjà en cours ou récente : pas de relance (elle lancera son propre relais)."
+          else
+            gh workflow run holomap.yml
+            echo "Collecte relancée."
+          fi
